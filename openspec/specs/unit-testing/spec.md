@@ -25,46 +25,33 @@ Tests requiring DI SHALL define test-specific shaku modules and inject configure
 - **WHEN** testing a service that depends on other services
 - **THEN** the test SHALL define a TestModule declaring only the service under test
 - **AND** configure mock expectations before module construction
-- **AND** inject mocks using `with_component_override::<dyn Interface>(Box::new(mock))`
+- **AND** inject mocks using `with_component_override::<dyn I<Name>>(Box::new(mock))`
 - **AND** resolve the service under test from that module
 
 ### Requirement: Service call order verification
 
 Tests for orchestration services SHALL verify that dependent services are called in the correct order.
 
-#### Scenario: MainService call ordering
+#### Scenario: Application call ordering
 
-- **WHEN** MainService.run() is executed
-- **THEN** Esp32Service.init() SHALL be called first
-- **AND** EventLoopService.run() SHALL be called second
-- **AND** Esp32Service.halt() SHALL be called last
+- **WHEN** `Application.run()` is executed
+- **THEN** `IEsp32.init()` SHALL be called first
+- **AND** `IEventBus.init()` SHALL be called second
+- **AND** `IGnss.run()` SHALL be called third
+- **AND** `IStatusScreen.run()` SHALL be called fourth
+- **AND** `IEventBus.run()` SHALL be called fifth (blocking)
+- **AND** `IEsp32.halt()` SHALL be called last
 
 ### Requirement: Smoke tests for simple services
 
 Services with no complex logic SHALL have smoke tests that verify methods don't panic on host.
 
-#### Scenario: Esp32Service smoke test
+#### Scenario: Esp32 smoke test
 
-- **WHEN** Esp32Service.init() is called on host architecture
+- **WHEN** `IEsp32.init()` is called on host architecture
 - **THEN** the method completes without panic
 
-#### Scenario: Esp32Service halt smoke test
+#### Scenario: Esp32 halt smoke test
 
-- **WHEN** Esp32Service.halt() is called on host architecture
+- **WHEN** `IEsp32.halt()` is called on host architecture
 - **THEN** the method completes without panic
-
-### Requirement: MainService extraction
-
-The main function orchestration logic SHALL be extracted into a MainService component that can be tested via DI.
-
-#### Scenario: MainService replaces main logic
-
-- **WHEN** main() runs
-- **THEN** it SHALL resolve MainService from AppModule
-- **AND** call MainService.run() to execute the application
-
-#### Scenario: MainService owns channel creation
-
-- **WHEN** MainService.run() is called
-- **THEN** it SHALL create the channel internally (Sender/Receiver pair)
-- **AND** pass the Receiver to EventLoopService.run()

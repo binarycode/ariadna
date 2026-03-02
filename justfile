@@ -1,5 +1,5 @@
 mod firmware
-mod chips
+mod gnss-emulator
 
 default:
     @just --list --unsorted
@@ -11,19 +11,20 @@ fmt:
 
 clean:
     just firmware::clean
-    just chips::clean
+    just gnss-emulator::clean
+    cargo clean
 
 check:
     just firmware::check
-    just chips::check
+    just gnss-emulator::check
 
 build:
     just firmware::build
-    just chips::build
+    just gnss-emulator::build
 
 test:
     just firmware::test
-    just chips::test
+    just gnss-emulator::test
 
 install-esp32-toolchain:
     espup install --std --targets esp32s3

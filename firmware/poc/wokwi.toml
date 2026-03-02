@@ -1,8 +1,0 @@
-[wokwi]
-version = 1
-elf = "../../target/xtensa-esp32s3-espidf/debug/poc"
-firmware = "../../target/xtensa-esp32s3-espidf/debug/poc"
-
-[[chip]]
-name = "gnss-emulator"
-binary = "../../target/wasm32-unknown-unknown/release/gnss_emulator.wasm"

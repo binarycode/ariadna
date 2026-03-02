@@ -1,0 +1,8 @@
+[wokwi]
+version = 1
+elf = "../target/xtensa-esp32s3-espidf/release/firmware"
+firmware = "../target/xtensa-esp32s3-espidf/release/firmware"
+
+[[chip]]
+name = "gnss-emulator"
+binary = "../target/wasm32-unknown-unknown/release/gnss_emulator.wasm"

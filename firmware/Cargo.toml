@@ -1,0 +1,28 @@
+[package]
+name = "firmware"
+version.workspace = true
+publish = false
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+
+[dependencies]
+anyhow = { workspace = true }
+log = "0.4"
+nmea = "0.7"
+shaku = "0.6"
+
+[target.'cfg(target_arch = "xtensa")'.dependencies]
+embedded-io-adapters = { version = "0.7", features = ["std"] }
+embedded-graphics = "0.8"
+esp-idf-hal = "0.46"
+esp-idf-svc = "0.52"
+esp-idf-sys = { version = "0.37", features = ["binstart"] }
+mipidsi = "0.10"
+
+[dev-dependencies]
+mockall = { workspace = true, features = ["nightly"] }
+
+[build-dependencies]
+embuild = { version = "0.33", features = ["espidf"] }

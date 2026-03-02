@@ -10,25 +10,30 @@ Defines the workspace organization and crate layout for the Ariadna ESP32-S3 fir
 
 The repository SHALL have a root `Cargo.toml` that defines a Cargo workspace with member crates.
 
-#### Scenario: Workspace includes ariadna crate
+#### Scenario: Workspace includes firmware crate
 
 - **WHEN** running `cargo metadata` from repository root
-- **THEN** the workspace members list includes "firmware/ariadna"
+- **THEN** the workspace members list includes "firmware"
 
-### Requirement: Ariadna crate exists as workspace member
+#### Scenario: Workspace includes gnss-emulator crate
 
-The workspace SHALL contain an `firmware/ariadna` directory with its own `Cargo.toml` configured as an ESP-IDF application.
+- **WHEN** running `cargo metadata` from repository root
+- **THEN** the workspace members list includes "gnss-emulator"
 
-#### Scenario: Ariadna crate is valid
+### Requirement: Firmware crate exists as workspace member
 
-- **WHEN** examining `firmware/ariadna/Cargo.toml`
-- **THEN** it defines a binary crate with esp-idf-svc dependency
+The workspace SHALL contain a `firmware/` directory with its own `Cargo.toml` configured as an ESP-IDF application.
 
-### Requirement: Future utilities supported
+#### Scenario: Firmware crate is valid
 
-The workspace structure SHALL allow adding additional host-side utility crates without modifying existing crate configurations.
+- **WHEN** examining `firmware/Cargo.toml`
+- **THEN** it defines a binary crate with esp-idf-svc as a target-conditional dependency
 
-#### Scenario: Adding new utility crate
+### Requirement: GNSS emulator crate exists as workspace member
 
-- **WHEN** creating a new crate directory and adding it to workspace members
-- **THEN** both the new crate and ariadna can be built independently
+The workspace SHALL contain a `gnss-emulator/` directory with its own `Cargo.toml` configured as a WebAssembly library.
+
+#### Scenario: GNSS emulator crate is valid
+
+- **WHEN** examining `gnss-emulator/Cargo.toml`
+- **THEN** it defines a library crate targeting WebAssembly

@@ -1,7 +1,9 @@
 {
   "$schema": "https://raw.githubusercontent.com/jetify-com/devbox/0.16.0/.schema/devbox.schema.json",
   "packages": {
+    "cargo-audit": "latest",
     "cargo-deny": "latest",
+    "cargo-outdated": "latest",
     "espup": "latest",
     "github:NixOS/nixpkgs/nixos-22.11#libxml2.out": {
       "platforms": ["x86_64-linux"]
@@ -27,7 +29,7 @@
     "ESPUP_EXPORT_FILE": "${DEVBOX_WD}/.devbox/export-esp.sh",
     "LD_LIBRARY_PATH": "${DEVBOX_PACKAGES_DIR}/lib:${LD_LIBRARY_PATH}",
     "NPM_CONFIG_CACHE": "${DEVBOX_WD}/.devbox/npm-cache",
-    "PATH": "${PATH}:${DEVBOX_WD}/bin",
+    "PATH": "${PATH}:${DEVBOX_WD}/bin:${DEVBOX_WD}/.devbox/.cargo/bin",
     "RUSTUP_HOME": "${DEVBOX_WD}/.devbox/.rustup"
   },
   "shell": {

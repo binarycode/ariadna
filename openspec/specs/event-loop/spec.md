@@ -2,112 +2,88 @@
 
 ## Purpose
 
-Manages the core event processing loop for the ESP32-S3 firmware, handling event dispatch and service lifecycle.
+Manages the core event processing loop for the ESP32-S3 firmware via a publish-subscribe event bus, handling event dispatch and service lifecycle.
 
 ## Requirements
 
-### Requirement: Event loop processes events from channel
+### Requirement: EventBus processes events from internal channel
 
-The EventLoopService SHALL provide a `run` method that accepts an `std::sync::mpsc::Receiver<Event>` and processes events in a loop.
+The `IEventBus` service SHALL maintain an internal channel, initialized via `init()`, and process events via `run()`.
 
-#### Scenario: Loop receives and processes events
+#### Scenario: EventBus must be initialized before use
 
-- **WHEN** the `run` method is called with a receiver
-- **THEN** the service SHALL block waiting for events from the channel
+- **WHEN** `run()` or `sender()` is called without prior `init()`
+- **THEN** the method SHALL return an error with message "Event Bus is not initialized"
+
+#### Scenario: EventBus processes events until Halt
+
+- **WHEN** `run()` is called after `init()`
+- **THEN** the service SHALL block processing events until a `Halt` event is received
+- **AND** return `Ok(())` after the loop exits
 
 ### Requirement: Halt event terminates the loop
 
-The EventLoopService SHALL terminate the event loop when a `Halt` event is received.
+The EventBus SHALL broadcast a `Halt` event to all subscribers and terminate when `Halt` is received.
 
 #### Scenario: Receiving Halt event
 
 - **WHEN** an `Event::Halt` is sent through the channel
-- **THEN** the `run` method SHALL return and the loop SHALL stop processing
+- **THEN** the `Halt` event SHALL be forwarded to all subscribers
+- **THEN** `run()` SHALL return `Ok(())`
 
-### Requirement: Channel errors are logged and loop continues
+### Requirement: EventBus supports topic-based subscriptions
 
-The EventLoopService SHALL log errors when channel receive fails and continue processing.
+The EventBus SHALL allow services to subscribe to specific topics via `subscribe(topics)`, receiving only matching events plus `Halt`.
 
-#### Scenario: Transient receive error
+#### Scenario: Subscribing to a topic
 
-- **WHEN** the channel returns a receive error
-- **THEN** the error SHALL be logged
-- **THEN** the loop SHALL continue waiting for the next event
+- **WHEN** `subscribe(topics)` is called with a set of topics
+- **THEN** the service SHALL return a `Receiver<Arc<Event>>`
+- **AND** the receiver SHALL only receive events matching the subscribed topics
+- **AND** the receiver SHALL always receive `Halt` events regardless of subscribed topics
 
-### Requirement: Service is injectable via Shaku
+#### Scenario: Subscribing with no topics
 
-The EventLoopService SHALL implement `shaku::Interface` and be resolvable from `AppModule`.
+- **WHEN** `subscribe(BTreeSet::new())` is called
+- **THEN** the receiver SHALL only receive `Halt` events
+
+### Requirement: EventBus exposes a sender
+
+The EventBus SHALL expose a `sender()` method returning a `Sender<Arc<Event>>` for publishing events.
+
+#### Scenario: Sending an event
+
+- **WHEN** `sender()` is called after `init()`
+- **THEN** it SHALL return `Ok(Sender<Arc<Event>>)`
+- **AND** events sent via that sender SHALL be processed by `run()`
+
+### Requirement: Event enum defines all event variants
+
+The `Event` enum SHALL define all event types used by the system.
+
+#### Scenario: Event variants
+
+- **WHEN** constructing events
+- **THEN** the following variants SHALL be available:
+  - `Event::GnssFix { latitude: f64, longitude: f64 }` - GNSS position fix
+  - `Event::Halt` - signals system shutdown
+  - `Event::Subscribe { topics: BTreeSet<Topic>, sender: Sender<Arc<Event>> }` - internal subscription registration
+
+### Requirement: Topic enum for typed subscriptions
+
+The `Topic` enum SHALL enumerate all subscribable event topics.
+
+#### Scenario: Topic variants
+
+- **WHEN** using topics
+- **THEN** the following variants SHALL be available:
+  - `Topic::GnssFix` - matches `Event::GnssFix` events
+
+### Requirement: EventBus is injectable via Shaku
+
+The EventBus SHALL implement `shaku::Interface` as `IEventBus` and be resolvable from `Module`.
 
 #### Scenario: Resolving service from module
 
-- **WHEN** `AppModule::builder().build()` is called
-- **THEN** `EventLoopServiceInterface` SHALL be resolvable via `HasComponent::resolve`
-
-### Requirement: Error type is co-located with service
-
-The module SHALL define an `Error` enum using `thiserror` for all error variants.
-
-#### Scenario: Error type accessible
-
-- **WHEN** importing from `event_loop_service`
-- **THEN** `event_loop_service::Error` SHALL be available with `ReceiveError` variant
-
-### Requirement: State struct defined in core module
-
-The `ariadna` binary crate SHALL define a `State` struct in the `core` module containing GNSS position fields.
-
-#### Scenario: State structure
-
-- **WHEN** importing State via `crate::core::State`
-- **THEN** State SHALL have a `latitude` field of type `Option<f64>`
-- **THEN** State SHALL have a `longitude` field of type `Option<f64>`
-- **THEN** State SHALL derive `Debug`
-
-### Requirement: Event loop maintains State
-
-The EventLoopService SHALL maintain a State instance throughout the event loop.
-
-#### Scenario: Initial state has no position
-
-- **WHEN** the `execute` method starts
-- **THEN** the State latitude SHALL be None
-- **THEN** the State longitude SHALL be None
-
-### Requirement: GnssFix event updates position state
-
-The EventLoopService SHALL update State when a GnssFix event is received.
-
-#### Scenario: Receiving GnssFix event with coordinates
-
-- **WHEN** an `Event::GnssFix { latitude, longitude }` is received
-- **THEN** the State latitude SHALL be updated to `Some(latitude)`
-- **THEN** the State longitude SHALL be updated to `Some(longitude)`
-- **THEN** the loop SHALL continue processing events
-
-### Requirement: GnssFix event type exists
-
-The `core::Event` enum SHALL include a GnssFix variant for position updates.
-
-#### Scenario: GnssFix event structure
-
-- **WHEN** creating a GnssFix event
-- **THEN** the event SHALL be `Event::GnssFix { latitude: f64, longitude: f64 }`
-
-### Requirement: IntrospectState event triggers state introspection
-
-The EventLoopService SHALL call IntrospectStateService when an IntrospectState event is received.
-
-#### Scenario: Receiving IntrospectState event
-
-- **WHEN** an `Event::IntrospectState` is received
-- **THEN** the service SHALL call `utils_introspect_state_service.execute(&state)`
-- **THEN** the loop SHALL continue processing events
-
-### Requirement: IntrospectState event type exists
-
-The `core::Event` enum SHALL include an IntrospectState variant.
-
-#### Scenario: IntrospectState event structure
-
-- **WHEN** creating an IntrospectState event
-- **THEN** the event SHALL be `Event::IntrospectState` (unit variant)
+- **WHEN** `Module::builder().build()` is called
+- **THEN** `IEventBus` SHALL be resolvable via `HasComponent::resolve`

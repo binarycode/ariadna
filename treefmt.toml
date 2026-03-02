@@ -4,8 +4,8 @@ excludes = [
   "*.bin",
   ".gitignore",
   "devbox.lock",
-  "firmware/ariadna/sdkconfig.defaults",
-  "firmware/poc/sdkconfig.defaults",
+  "firmware/sdkconfig.defaults",
+  "poc/sdkconfig.defaults",
   "Cargo.lock",
   "LICENSE",
 ]
