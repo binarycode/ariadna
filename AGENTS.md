@@ -4,68 +4,82 @@ Simple GNSS navigation device based on ESP32-S3.
 
 ## Project Structure
 
-- `firmware/ariadna/` - Main ESP32-S3 firmware (Xtensa target)
-- `chips/gnss-emulator/` - GNSS emulator (WebAssembly target)
+- `firmware/` - Main ESP32-S3 firmware (Xtensa target)
+- `gnss-emulator/` - GNSS emulator (WebAssembly target)
 
 ## Commands
 
-### firmware/ariadna
+### firmware
 
 ```bash
-just firmware::ariadna::check            # Check compilation
-just firmware::ariadna::test [TEST_NAME] # Run all tests, or specific test/pattern
+just firmware::check            # Check compilation
+just firmware::test [TEST_NAME] # Run all tests, or specific test/pattern
 ```
 
-### chips/gnss-emulator
+### gnss-emulator
 
 ```bash
-just chips::gnss-emulator::check            # Check compilation
-just chips::gnss-emulator::test [TEST_NAME] # Run all tests, or specific test/pattern
+just gnss-emulator::check            # Check compilation
+just gnss-emulator::test [TEST_NAME] # Run all tests, or specific test/pattern
 ```
 
 ## Code Conventions
 
 ### Service Architecture
 
-Each service is a folder named `*_service/` containing:
+Each service is a module file (e.g., `display.rs`) that:
 
-- `mod.rs` - re-exports everything with `pub use *;`
-- `interface.rs` - trait extending `shaku::Interface`
-- `service.rs` - implementation with `#[derive(Component)]`
-- `error.rs` - error enum using `thiserror`
-- `mock_service.rs` - mockall mock for testing (conditionally compiled with `#[cfg(test)]`)
+- Defines the trait (`pub trait I<Name>: Interface { ... }`)
+- Declares implementation submodules with conditional compilation
+- Re-exports implementations, aliasing `Real<Name>` as `<Name>` at the public API
+
+Implementation files:
+
+- `real_<name>.rs` - hardware/production implementation (`#[cfg(target_arch = "xtensa")]`)
+- `null_<name>.rs` - no-op implementation for non-xtensa targets
+- `mock_<name>.rs` - mockall mock for testing (`#[cfg(test)]`)
 
 ### Naming
 
-- Main struct: `Service` (not `FooService`)
-- Trait: `Interface`
-- Error: `Error`
-- Local crate dependencies: use full path (e.g., `crate::gnss::uart_service::Interface`)
-- External crate dependencies: use full path when it prevents confusion (e.g., local `Error` vs external `Error`)
+- Trait: `I<Name>` (e.g., `IDisplay`, `IGnss`)
+- Production struct: `Real<Name>` (re-exported as `<Name>`)
+- No-op struct: `Null<Name>` (re-exported as `<Name>` on non-xtensa)
+- Mock struct: `Mock<Name>` (only in test builds)
+- External crate dependencies: use full path when it prevents confusion (e.g., local vs external types)
 
 ### Derives
 
-Each derive on its own line:
+Each derive on its own line (deviates from standard Rust which groups them):
 
 ```rust
 #[derive(Debug)]
-#[derive(thiserror::Error)]
-pub enum Error { ... }
+#[derive(Clone)]
+#[derive(Eq, PartialEq)]
+pub enum Topic { ... }
 ```
 
 ### Platform-Specific Code
 
-Use conditional compilation for ESP32-specific code:
+Three-tier pattern for each service:
 
 ```rust
-#[cfg(target_arch = "xtensa")]
-mod service;
+#[cfg(test)]
+mod mock_display;
 #[cfg(not(target_arch = "xtensa"))]
-mod no_op_service;
+mod null_display;
+#[cfg(target_arch = "xtensa")]
+mod real_display;
+
+#[cfg(test)]
+pub use self::mock_display::MockDisplay;
+#[cfg(not(target_arch = "xtensa"))]
+pub use self::null_display::NullDisplay as Display;
+#[cfg(target_arch = "xtensa")]
+pub use self::real_display::RealDisplay as Display;
 ```
 
 ### Testing
 
 - Tests in same file as implementation
 - Create `TestModule` using `shaku::module!` macro
-- Use `MockService` with `with_component_override` for dependency injection
+- Use `Mock<Name>` with `with_component_override` for dependency injection

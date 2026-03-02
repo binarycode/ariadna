@@ -1,21 +1,21 @@
-mod ariadna
-mod poc
+PACKAGE := "firmware"
+TARGET_ESP32 := "xtensa-esp32s3-espidf"
 
 default:
     @just --list --unsorted
 
 clean:
-    just ariadna::clean
-    just poc::clean
+    cargo clean
 
 check:
-    just ariadna::check
-    just poc::check
+    cargo deny check
+    cargo check --all-targets
+    cargo check --target {{ TARGET_ESP32 }}
+    cargo clippy
+    cargo clippy --target {{ TARGET_ESP32 }}
 
 build:
-    just ariadna::build
-    just poc::build
+    ESP_IDF_SDKCONFIG_DEFAULTS="{{ justfile_directory() }}/firmware/sdkconfig.defaults" cargo build --release --target {{ TARGET_ESP32 }}
 
-test:
-    just ariadna::test
-    just poc::test
+test *ARGS:
+    cargo test {{ ARGS }}
