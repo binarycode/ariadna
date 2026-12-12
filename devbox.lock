@@ -1,6 +1,102 @@
 {
   "lockfile_version": "1",
   "packages": {
+    "cargo-audit@latest": {
+      "last_modified": "2026-02-23T15:40:43Z",
+      "resolved": "github:NixOS/nixpkgs/80d901ec0377e19ac3f7bb8c035201e2e098cc97#cargo-audit",
+      "source": "devbox-search",
+      "version": "0.22.0",
+      "systems": {
+        "aarch64-darwin": {
+          "outputs": [
+            {
+              "name": "out",
+              "path": "/nix/store/bnj847nq0ywz6xcgf5b4rl9lf867rvf7-cargo-audit-0.22.0",
+              "default": true
+            }
+          ],
+          "store_path": "/nix/store/bnj847nq0ywz6xcgf5b4rl9lf867rvf7-cargo-audit-0.22.0"
+        },
+        "aarch64-linux": {
+          "outputs": [
+            {
+              "name": "out",
+              "path": "/nix/store/hxskyy68vhz316bp2khmyirx7p9r0ps8-cargo-audit-0.22.0",
+              "default": true
+            }
+          ],
+          "store_path": "/nix/store/hxskyy68vhz316bp2khmyirx7p9r0ps8-cargo-audit-0.22.0"
+        },
+        "x86_64-darwin": {
+          "outputs": [
+            {
+              "name": "out",
+              "path": "/nix/store/bw49hzvydpdyrrl3k3430jsbbz2y5jx7-cargo-audit-0.22.0",
+              "default": true
+            }
+          ],
+          "store_path": "/nix/store/bw49hzvydpdyrrl3k3430jsbbz2y5jx7-cargo-audit-0.22.0"
+        },
+        "x86_64-linux": {
+          "outputs": [
+            {
+              "name": "out",
+              "path": "/nix/store/kwiz8mvsgbbcm7xq3069js6qbmmzqlfw-cargo-audit-0.22.0",
+              "default": true
+            }
+          ],
+          "store_path": "/nix/store/kwiz8mvsgbbcm7xq3069js6qbmmzqlfw-cargo-audit-0.22.0"
+        }
+      }
+    },
+    "cargo-bloat@latest": {
+      "last_modified": "2026-03-21T07:29:51Z",
+      "resolved": "github:NixOS/nixpkgs/09061f748ee21f68a089cd5d91ec1859cd93d0be#cargo-bloat",
+      "source": "devbox-search",
+      "version": "0.12.1",
+      "systems": {
+        "aarch64-darwin": {
+          "outputs": [
+            {
+              "name": "out",
+              "path": "/nix/store/3hw1kp0042gnairx9gsn0lx7c10dfhl6-cargo-bloat-0.12.1",
+              "default": true
+            }
+          ],
+          "store_path": "/nix/store/3hw1kp0042gnairx9gsn0lx7c10dfhl6-cargo-bloat-0.12.1"
+        },
+        "aarch64-linux": {
+          "outputs": [
+            {
+              "name": "out",
+              "path": "/nix/store/ma0nxjargk9x4srbr2gigs9p2pldlmf2-cargo-bloat-0.12.1",
+              "default": true
+            }
+          ],
+          "store_path": "/nix/store/ma0nxjargk9x4srbr2gigs9p2pldlmf2-cargo-bloat-0.12.1"
+        },
+        "x86_64-darwin": {
+          "outputs": [
+            {
+              "name": "out",
+              "path": "/nix/store/16w52c4cx9xwsj1jnqz27nsnhz9qy3ld-cargo-bloat-0.12.1",
+              "default": true
+            }
+          ],
+          "store_path": "/nix/store/16w52c4cx9xwsj1jnqz27nsnhz9qy3ld-cargo-bloat-0.12.1"
+        },
+        "x86_64-linux": {
+          "outputs": [
+            {
+              "name": "out",
+              "path": "/nix/store/l2w7waw1aikxnqqhgvjcpn5alm8mns8j-cargo-bloat-0.12.1",
+              "default": true
+            }
+          ],
+          "store_path": "/nix/store/l2w7waw1aikxnqqhgvjcpn5alm8mns8j-cargo-bloat-0.12.1"
+        }
+      }
+    },
     "cargo-deny@latest": {
       "last_modified": "2026-01-23T17:20:52Z",
       "resolved": "github:NixOS/nixpkgs/a1bab9e494f5f4939442a57a58d0449a109593fe#cargo-deny",
@@ -46,6 +142,54 @@
             }
           ],
           "store_path": "/nix/store/fl02yv3ax1qf1xkq64ik8qz5bjxyyd71-cargo-deny-0.19.0"
+        }
+      }
+    },
+    "cargo-outdated@latest": {
+      "last_modified": "2026-02-23T15:40:43Z",
+      "resolved": "github:NixOS/nixpkgs/80d901ec0377e19ac3f7bb8c035201e2e098cc97#cargo-outdated",
+      "source": "devbox-search",
+      "version": "0.18.0",
+      "systems": {
+        "aarch64-darwin": {
+          "outputs": [
+            {
+              "name": "out",
+              "path": "/nix/store/aw1cfcsw66i8yvn68qmx6v0bvhq8fmi5-cargo-outdated-0.18.0",
+              "default": true
+            }
+          ],
+          "store_path": "/nix/store/aw1cfcsw66i8yvn68qmx6v0bvhq8fmi5-cargo-outdated-0.18.0"
+        },
+        "aarch64-linux": {
+          "outputs": [
+            {
+              "name": "out",
+              "path": "/nix/store/bckska0valm0c7bal1xrz6jhjpzymgkq-cargo-outdated-0.18.0",
+              "default": true
+            }
+          ],
+          "store_path": "/nix/store/bckska0valm0c7bal1xrz6jhjpzymgkq-cargo-outdated-0.18.0"
+        },
+        "x86_64-darwin": {
+          "outputs": [
+            {
+              "name": "out",
+              "path": "/nix/store/1hgkbdwynkqxzlxk5bh3h1ax3kkc23j0-cargo-outdated-0.18.0",
+              "default": true
+            }
+          ],
+          "store_path": "/nix/store/1hgkbdwynkqxzlxk5bh3h1ax3kkc23j0-cargo-outdated-0.18.0"
+        },
+        "x86_64-linux": {
+          "outputs": [
+            {
+              "name": "out",
+              "path": "/nix/store/frmldb377zkyzfw6an8s6827pbphip7m-cargo-outdated-0.18.0",
+              "default": true
+            }
+          ],
+          "store_path": "/nix/store/frmldb377zkyzfw6an8s6827pbphip7m-cargo-outdated-0.18.0"
         }
       }
     },
