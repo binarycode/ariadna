@@ -93,15 +93,27 @@ These facts are not confirmed and the milestones must check them on the real boa
 
 ### 2.2 GNSS module
 
-The module is not chosen yet. See [Open decisions](#12-open-decisions). The module must meet these requirements:
+The module is a **GEPRC GEP-M10** (decided 2026-12-13). Source:
+[GEPRC product page](https://geprc.com/product/gep-m10-series-gps-module/).
 
-- It runs from 3.3 V, from a Qwiic port, without extra power hardware. The Beitian BE-880 (3.6 to 5.5 V) does not
-  meet this.
-- It connects to the left Qwiic port (GPIO43 and GPIO44) as UART or I2C.
-- It has a backup cell or supercap, so that it gets a hot start after a power save.
-- It has documented commands for power save and for the output (sentences and rate) if possible.
+| Item       | Value                                                                                                      |
+| ---------- | ---------------------------------------------------------------------------------------------------------- |
+| Receiver   | u-blox UBX-M10050 (M10 generation)                                                                         |
+| Supply     | 3.3 to 5 V (GEPRC), so it runs from the 3.3 V of the left Qwiic port                                       |
+| Link       | UART to GPIO43 and GPIO44 (left Qwiic port). A small adapter cable or soldering is necessary               |
+| Backup     | Farad capacitor and flash on the board (GEPRC). Check the exact variant before buying                      |
+| Protocol   | NMEA output, read with the `nmea` crate. UBX `CFG-VALSET` frames at boot set the output and the power mode |
+| Power save | u-blox cyclic tracking (`CFG-PM-OPERATEMODE` = 2, PSMCT) and on/off mode (1, PSMOO), set over UART         |
+| Compass    | A variant with a QMC5883L or IST8310 exists. v1 does not use it                                            |
+| Price      | About $19 to $26 on AliExpress                                                                             |
 
-The firmware supports this through the GNSS driver abstraction in [5.4](#54-gnss).
+Requirements that drove the choice: it runs from 3.3 V without extra power hardware (the Beitian BE-880 needs 3.6 to
+5.5 V), it has a backup for hot starts, and it has documented power-save commands over the UART. Cheaper modules
+(ATGM336H, Quectel L76K) can only change the update rate or need a wake-up pin that the Qwiic port does not have.
+
+The `ublox` crate (0.10) has no `CFG-PM-*` keys, so the driver builds those `CFG-VALSET` frames itself
+(key `CFG-PM-OPERATEMODE` = `0x20d00001`). The firmware uses the module through the GNSS driver in
+[5.4](#54-gnss).
 
 ## 3. Repository layout
 
@@ -227,7 +239,7 @@ The GPX file on the SD card is the real record of the track. The track in memory
 
 ### 5.4 GNSS
 
-- The board code has one GNSS link: UART or I2C on GPIO43 and GPIO44, as the chosen module needs.
+- The board code has one GNSS link: UART1 on GPIO43 and GPIO44, for the GEP-M10 (see [2.2](#22-gnss-module)).
 - A protocol module in `core` parses the stream (NMEA, and UBX for a u-blox module) into one `GnssUpdate` type:
   position, altitude, speed, course, accuracy, satellites, fix type and UTC time.
 - The driver maps a general power profile to the commands of the module: `Full`, `Cyclic(period)` and
@@ -361,7 +373,8 @@ while recording, and the clock.
 
 ### 8.2 GNSS during sleep
 
-- I2C link: the module buffers its output. The ESP32 wakes on a timer, reads the latest data and sleeps again.
+- The GEP-M10 uses a UART link, so the UART rule below applies. (An I2C module would keep its output in a buffer,
+  and the ESP32 would read it on a timer.)
 - UART link: the ESP32-S3 loses the first bytes when UART data wakes it from light sleep. The firmware learns the time
   of the burst that the module sends each second. It wakes about 50 ms before the burst and holds a wake lock until
   the burst ends. With only RMC and GGA at 115200 baud, a burst takes about 15 ms.
@@ -396,7 +409,7 @@ while recording, and the clock.
 | Chip     | Behavior                                                                                                                                                                                                                                                           |
 | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `st7796` | SPI device with DC pin and a 222 × 480 framebuffer. It implements the commands that the firmware driver sends (SWRESET, SLPIN, SLPOUT, MADCTL, COLMOD, INVON, CASET, RASET with the offset, RAMWR, DISPON, DISPOFF). The image dims when the backlight pin is low. |
-| `gnss`   | Replays a GPX track that is built into the chip, in the protocol of the chosen module, over the chosen link. Slider controls set the speed and switch the signal off. It accepts the configuration commands of the firmware.                                       |
+| `gnss`   | Replays a GPX track that is built into the chip as NMEA over UART, like the GEP-M10. It answers UBX `CFG-VALSET` frames with `ACK-ACK`. Slider controls set the speed and switch the signal off. It accepts the configuration commands of the firmware.            |
 | `sy6970` | I2C device at 0x6A with the registers in 2.1. Slider controls set the battery voltage and switch USB power on and off.                                                                                                                                             |
 
 - Touch cannot be simulated: Wokwi does not send pointer input to custom chips.
@@ -463,11 +476,10 @@ over Wi-Fi.
 
 ## 12. Open decisions
 
-| Decision             | Needed before                       | Notes                                                                                                                                                                  |
-| -------------------- | ----------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| GNSS module          | M2 (the module must arrive in time) | Cheap (AliExpress) and 3.3 V capable. The research recommends a u-blox M10 board with Qwiic, for example the SparkFun SAM-M10Q, but the user prefers a cheaper module. |
-| Display driver crate | M1                                  | `mipidsi` or `lcd-async`, by DMA support from a PSRAM framebuffer.                                                                                                     |
-| Battery-life target  | End of M5                           | From the measurements.                                                                                                                                                 |
+| Decision             | Needed before | Notes                                                              |
+| -------------------- | ------------- | ------------------------------------------------------------------ |
+| Display driver crate | M1            | `mipidsi` or `lcd-async`, by DMA support from a PSRAM framebuffer. |
+| Battery-life target  | End of M5     | From the measurements.                                             |
 
 ## 13. Conventions
 

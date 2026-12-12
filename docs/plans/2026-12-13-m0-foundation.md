@@ -34,8 +34,14 @@ devbox 0.16 schema, just, treefmt, espup 0.19.0, espflash 4.7.0, wokwi-cli 0.29.
 - Allowed dependency licenses: MIT, Apache-2.0, BSD-2-Clause, BSD-3-Clause, ISC, Zlib, Unicode-3.0. No GPL.
 - Commit messages use the repo style (`chore: ...`, `feature: ...`, `docs: ...`) and end with
   `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`.
-- The user's uncommitted `devbox.json` and `devbox.lock` changes (aligned formatting, `cargo-bloat`) are on this branch.
-  Task 2 replaces `devbox.json` and keeps `cargo-bloat`.
+- The user's earlier `devbox.json` change (`cargo-bloat`) is committed on this branch. Task 2 replaces `devbox.json`
+  and keeps `cargo-bloat`.
+
+## Where this plan runs
+
+The plan runs on the headless x86_64 Linux machine. The board is connected to it over USB. The Mac is only for the
+user's interactive checks (Task 2 Step 8 and Task 6 Step 3). There is no display and no browser on the Linux machine.
+Steps that need the user say so, and the agent stops and asks at those steps.
 
 ## Out of scope for M0
 
@@ -45,8 +51,8 @@ GDB debugging in VS Code, the panic-restart and watchdog behavior (spec 5.5), cu
 ## Review Focus
 
 - A fresh clone on a machine without Rust: `devbox shell`, `just init`, `just test` must work with no global rustup or
-  cargo state, because `RUSTUP_HOME` and `CARGO_HOME` point into `.devbox/`. Covered by CI (Task 5, Linux) and Task 2
-  Step 6 (macOS).
+  cargo state, because `RUSTUP_HOME` and `CARGO_HOME` point into `.devbox/`. Covered by Task 2 Step 6 (Linux), CI
+  (Task 5) and the user's Mac check (Task 2 Step 8).
 - `just` run from a subdirectory (for example `firmware/` or `crates/core/`) must find the root `justfile` and work.
   Covered by Task 3 Step 6.
 - `just wokwi::smoke` without `WOKWI_CLI_TOKEN` must stop at once with a message that says how to get a token, not
@@ -232,7 +238,7 @@ test:
 - `[formatter.just]`: `includes = ["justfile", "*/mod.just"]`.
 - Keep the prettier and taplo formatters.
 
-- [ ] **Step 5: Run the commands on macOS**
+- [ ] **Step 5: Run the commands**
 
 Run: `devbox run -- just init && devbox run -- just fmt && devbox run -- just test`
 Expected: `init` installs the three toolchains and `wokwi-cli`. `fmt` exits 0. `test` passes 1 test.
@@ -251,6 +257,12 @@ contents as before).
 git add devbox.json devbox.lock justfile treefmt.toml bin/install-wokwi-cli
 git commit -m "chore: devbox and just bootstrap for linux and macos"
 ```
+
+- [ ] **Step 8: The macOS check (the user does this on the Mac, after Task 5 pushes the branch)**
+
+On the Mac, pull `feature/v2`, then run `devbox run -- just init && devbox run -- just test`.
+Expected: the same result as Step 5. If it fails, the user reports the error, and the fix goes into `devbox.json` or
+the `init` recipe.
 
 ---
 
@@ -386,14 +398,20 @@ git add firmware justfile
 git commit -m "feature: firmware boots on esp-hal and embassy and logs over usb"
 ```
 
-- [ ] **Step 8: Flash the real board (the user does this on the Linux machine)**
+- [ ] **Step 8: Flash the real board**
 
-Do this step on the Linux machine with the board connected over USB. If `espflash` cannot open the port, add the user
-to the serial group (`dialout` on Debian and Ubuntu, `uucp` on Arch), log out and log in.
+The board is connected to this Linux machine over USB. `just firmware::flash` opens an interactive monitor that does
+not stop, so this step flashes and reads the log with a time limit:
 
-Run: `devbox run -- just firmware::flash`
+Run:
+`devbox run -- bash -c 'cd firmware && espflash flash --chip esp32s3 target/xtensa-esp32s3-none-elf/release/ariadna-firmware && timeout 30 espflash monitor --chip esp32s3 --non-interactive'`
+
 Expected log lines: `Ariadna 0.1.0`, `heap free: <n> bytes` with n greater than 8,000,000, `boot ok`, then `alive`
 every 10 s. Write the real value of n into the commit message of Task 6.
+
+If `espflash` cannot open the serial port, stop and ask the user to add their account to the serial group (`dialout`
+on Debian and Ubuntu, `uucp` on Arch) and to log in again. If `espflash monitor` has no `--non-interactive` option,
+ask the user to run `just firmware::flash` in their own terminal and to paste the first 20 log lines.
 
 ---
 
