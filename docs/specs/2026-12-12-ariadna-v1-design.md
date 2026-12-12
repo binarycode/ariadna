@@ -1,0 +1,480 @@
+# Ariadna v1 design
+
+Status: draft for review. Date: 2026-12-12. Branch: `feature/v2`.
+
+Ariadna is a handheld GPS navigator for hiking. It runs on a LilyGO T-Display S3 Pro with an external GNSS module.
+The firmware is Rust on `esp-hal` and Embassy. This document is the design for the whole of v1. Each milestone in
+[Milestones](#11-milestones) gets its own implementation plan in `docs/plans/`.
+
+The old code (on `master` and `feature/rewrite`) is a reference only. Nothing in this design depends on it.
+
+## 1. Goals
+
+### 1.1 Use case
+
+The main use is hiking and other outdoor walks: slow movement, long days, gloves, rain and sun.
+
+### 1.2 Features of v1
+
+- The map shows the current position from the GNSS module. The user can zoom the map.
+- The device shows raster maps first and vector maps in a later milestone.
+- Five screens: Map, Position, Trip, Navigate and Settings.
+- Track recording to the microSD card as GPX. The track shows on the map.
+- A GPX route or track from the microSD card shows on the map, so that the user can follow it.
+- Waypoints, with the distance and the direction to each one.
+- Trip statistics: distance, moving time, total time, speed, altitude, ascent and descent.
+- A power-save mode with the screen off. The GNSS module keeps tracking and the track recording continues.
+- The battery level and the charging state.
+
+### 1.3 Success criteria
+
+On a real hike, the device shows the user on an offline map, records a GPX track, and lasts the whole day with the
+screen off most of the time.
+
+### 1.4 Not in v1
+
+- Touch input. The three buttons control everything. Touch (map panning, direct selection) comes later.
+- A magnetic compass and a heading-up map. The map is north-up. Two GPIOs stay free for a compass later.
+- Map download over Wi-Fi. Maps come from a computer tool on the microSD card.
+- Labels drawn on the device for vector maps. Raster tiles contain labels.
+- Contour lines. A later `mapgen` step can make them from elevation data.
+- Turn-by-turn routing.
+- A battery-life target. Milestone M5 measures the real current, and the target follows from the measurements.
+
+## 2. Hardware
+
+### 2.1 LilyGO T-Display S3 Pro
+
+Sources: the [LilyGO repo](https://github.com/Xinyuan-LilyGO/T-Display-S3-Pro) (README, `examples/factory/utilities.h`,
+schematic `T-Display-Pro.pdf`, TFT_eSPI setup 214).
+
+| Item                            | Value                                                                                                                              |
+| ------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| MCU                             | ESP32-S3R8                                                                                                                         |
+| Flash                           | 16 MB                                                                                                                              |
+| PSRAM                           | 8 MB octal (OPI)                                                                                                                   |
+| Display                         | ST7796, 222 × 480 IPS, 4-wire SPI, about 450 cd/m²                                                                                 |
+| Display SPI                     | MOSI 17, SCLK 18, MISO 8, CS 39, DC 9, RST 47                                                                                      |
+| Display settings in LilyGO code | BGR, inversion on, 40 MHz, column offset 49 in portrait                                                                            |
+| Backlight                       | GPIO48. Board V1.0: PWM. Board V1.1: constant-current driver with 16 levels set by pulse count, off after more than about 3 ms low |
+| microSD                         | Same SPI bus as the display, CS 14                                                                                                 |
+| I2C bus                         | SDA 5, SCL 6                                                                                                                       |
+| SY6970 charger                  | I2C 0x6A. No fuel gauge                                                                                                            |
+| CST226SE touch                  | I2C 0x5A, RST 13, INT 21                                                                                                           |
+| LTR-553ALS light sensor         | I2C 0x23 (not fitted on every variant)                                                                                             |
+| Shared interrupt line           | GPIO21 (touch, SY6970 and the sensor connectors)                                                                                   |
+| Buttons                         | GPIO0 (BOOT), GPIO12, GPIO16, plus RESET                                                                                           |
+| Left Qwiic port                 | GND, 3.3 V, GPIO43, GPIO44 (UART0 pins, usable as UART or I2C)                                                                     |
+| Right Qwiic port                | GND, 3.3 V, SDA 5, SCL 6 (the shared I2C bus)                                                                                      |
+| 5 V                             | Only on the expansion header, and only with USB connected or with the SY6970 boost (OTG) on                                        |
+| Battery                         | Stock cell 470 mAh. A physical switch disconnects it                                                                               |
+
+SY6970 registers that the firmware uses (from LilyGO `XPowersLib`, `PowersSY6970.tpp`):
+
+| Register            | Use                                               |
+| ------------------- | ------------------------------------------------- |
+| REG02 bit 7 / bit 6 | ADC start / ADC continuous mode                   |
+| REG0E               | VBAT = 2304 + 20 × value mV                       |
+| REG0F               | VSYS                                              |
+| REG11               | VBUS = 2600 + 100 × value mV                      |
+| REG0B bits 4:3      | Charge state: none, pre-charge, fast charge, done |
+| REG0B bits 7:5      | VBUS status                                       |
+| REG03 bit 5         | OTG boost                                         |
+
+LilyGO notes: the VBAT reading is not valid while USB power is present. The charge current must stay low (LilyGO
+recommends less than 200 mA). Charging must be off when no battery is connected, or the board can shut down.
+
+These facts are not confirmed and the milestones must check them on the real board:
+
+- The board revision (V1.0 or V1.1), which decides the backlight method.
+- The physical order of the three buttons.
+- SPI at 80 MHz. The board does not use the IO MUX pins of SPI2, so 40 MHz is the safe start.
+- The exact display offsets for the 222-pixel width.
+
+### 2.2 GNSS module
+
+The module is not chosen yet. See [Open decisions](#12-open-decisions). The module must meet these requirements:
+
+- It runs from 3.3 V, from a Qwiic port, without extra power hardware. The Beitian BE-880 (3.6 to 5.5 V) does not
+  meet this.
+- It connects to the left Qwiic port (GPIO43 and GPIO44) as UART or I2C.
+- It has a backup cell or supercap, so that it gets a hot start after a power save.
+- It has documented commands for power save and for the output (sentences and rate) if possible.
+
+The firmware supports this through the GNSS driver abstraction in [5.4](#54-gnss).
+
+## 3. Repository layout
+
+```
+ariadna/
+├── Cargo.toml                workspace for host and wasm crates (stable Rust)
+├── rust-toolchain.toml       stable, with the wasm32-unknown-unknown target
+├── crates/
+│   ├── core/                 no_std + alloc: GNSS data model, geo math, track and statistics,
+│   │                         waypoints, GPX read and write, app state machine, settings
+│   ├── map/                  no_std + alloc: PMTiles reader, PNG tile decoder,
+│   │                         vector tile format and rasterizer, styles
+│   └── ui/                   no_std + alloc: screens and widgets on embedded-graphics
+├── firmware/                 separate workspace (esp toolchain), esp-hal + Embassy
+│   ├── Cargo.toml
+│   ├── rust-toolchain.toml   channel = "esp"
+│   ├── .cargo/config.toml    target xtensa-esp32s3-none-elf, build-std
+│   └── src/board/            T-Display S3 Pro drivers: ST7796, SY6970, buttons, SD card, GNSS link
+├── tools/mapgen/             host CLI: OpenStreetMap data to map files
+├── wokwi/
+│   ├── chips/st7796/         custom chip: display
+│   ├── chips/gnss/           custom chip: GNSS module
+│   ├── chips/sy6970/         custom chip: charger
+│   ├── diagram.json
+│   ├── wokwi.toml
+│   ├── scenarios/            wokwi-cli scenario files
+│   └── sdcard/               files for the simulated microSD card
+├── docs/
+│   ├── specs/                design documents (this file)
+│   └── plans/                one implementation plan for each milestone
+├── devbox.json, justfile, treefmt.toml, rustfmt.toml, AGENTS.md
+└── .github/workflows/ci.yaml
+```
+
+Rules:
+
+- The repo has two Cargo workspaces. The root workspace uses stable Rust for `crates/*`, `tools/*` and `wokwi/chips/*`.
+  The `firmware/` workspace uses the Xtensa `esp` toolchain and `build-std`. Each workspace has its own `Cargo.lock`.
+- Dependencies point down only: `firmware` → `ui` → `map` → `core`. `core` has no graphics and no hardware
+  dependencies. Only `firmware` touches hardware.
+- `firmware` uses `core`, `map` and `ui` through path dependencies.
+- The same firmware binary runs on the board and in Wokwi. The Wokwi diagram connects the custom chips to the same
+  GPIO numbers as the board. A `wokwi` Cargo feature exists only if a real difference appears.
+- The code that needs a piece of hardware defines a small trait for it (for example a clock or a block device).
+  Tests use hand-written fakes. `mockall` is for cases where a fake is hard to write.
+
+## 4. Technology
+
+Starting versions, as of 2026-12-12. Milestone M0 checks them and pins them.
+
+| Purpose          | Choice                                                                                        |
+| ---------------- | --------------------------------------------------------------------------------------------- |
+| HAL              | `esp-hal` 1.3, pinned with `~1.3`, feature `unstable` (DMA, PSRAM, sleep)                     |
+| Async runtime    | Embassy (`embassy-executor` 0.10, `embassy-time` 0.5, `embassy-sync`), `esp-rtos` 0.5         |
+| Heap             | `esp-alloc` 0.12, with PSRAM added as heap                                                    |
+| Logging          | `log` + `esp-println`. Not `defmt`, because Wokwi shows `defmt` output raw                    |
+| Panic            | `esp-backtrace`, then restart                                                                 |
+| Display driver   | `mipidsi` 0.10 (`ST7796` model) or `lcd-async` 0.1.3, decided in M1 by DMA support            |
+| Graphics         | `embedded-graphics` 0.8, `u8g2-fonts` 0.9                                                     |
+| SD card          | `embedded-sdmmc` 0.10 (FAT16 and FAT32, blocking)                                             |
+| Settings storage | `sequential-storage` 8 on a `FlashRegion` from `esp-bootloader-esp-idf` 0.7                   |
+| NMEA             | `nmea` 0.8 with default features off                                                          |
+| UBX (if u-blox)  | `ublox` 0.10, plus hand-built frames for the CFG-PM keys that the crate lacks                 |
+| PNG              | `minipng` (no_std, decodes into a caller buffer)                                              |
+| Errors           | an error enum for each crate. No `anyhow` in `no_std` crates                                  |
+| Toolchain        | `espup` 0.19 (Xtensa Rust 1.100), `espflash` 4.7, `probe-rs-tools` 0.32                       |
+| Wokwi chips      | Rust to `wasm32-unknown-unknown` on `wokwi_chip_ll` 0.2, with a thin safe wrapper in the repo |
+
+Reasons for `esp-hal` and Embassy instead of `esp-idf` with `std`: automatic light sleep with CPU power-down,
+Espressif funds `esp-hal`, no ESP-IDF C build, and async tasks fit an event-driven device. Reasons for an own UI
+instead of Slint: the map is most of the screen and is custom drawing anyway, Slint for embedded is GPLv3 or paid,
+and the own UI renders to PNG on the host for tests.
+
+## 5. Firmware runtime
+
+### 5.1 Functional core
+
+All decisions are in one state machine in `core`:
+
+```rust
+impl App {
+    pub fn handle(&mut self, event: Event, now: Instant) -> Effects;
+}
+```
+
+`App` does no input or output. `Event` covers GNSS updates, button edges, battery readings, timer ticks, results of
+storage requests and faults. `Effects` covers rendering, storage requests (append track points, load a route, save
+waypoints and settings), GNSS commands (power profile, rate) and power-level changes. The exact types come from the
+M2 and M3 plans.
+
+### 5.2 Tasks
+
+```
+ higher-priority executor (preempts)         main task (owns state + SPI bus)
+┌───────────────────────┐                 ┌──────────────────────────────────┐
+│ gnss    GNSS link     │──Fix/Sats──┐    │ App (core)     handle(event)     │
+│ buttons GPIO 0/12/16  │──Press─────┼──▶ │   │ effects                      │
+│ battery I2C SY6970    │──Battery───┤    │   ├─▶ render: ui → framebuffer   │
+│ ticker  1 s timer     │──Tick──────┘    │   │      (PSRAM) → DMA → ST7796  │
+└───────────▲───────────┘   Channel<Event>│   ├─▶ storage: SD (track, maps)  │
+            │                             │   └─▶ power: backlight, sleep    │
+            └────── GnssCommand ──────────┴──────────────────────────────────┘
+```
+
+- Producer tasks own one peripheral each and send `Event`s to one channel. They run on an interrupt executor with a
+  higher priority than the main task. Blocking SD reads and long renders in the main task never make the firmware lose
+  GNSS data.
+- The button task records the time of each GPIO edge only. Debounce and short or long press detection are pure code in
+  `core`.
+- The main task owns the `App`, the framebuffer and the SPI bus. The display and the SD card share SPI2. Only the main
+  task uses the bus, so it needs no lock.
+- The second CPU core is not used in v1.
+
+### 5.3 Memory
+
+| Item                                                      | Place | Size           |
+| --------------------------------------------------------- | ----- | -------------- |
+| Framebuffer, 222 × 480 × 2 bytes                          | PSRAM | 213 KB         |
+| Decoded tile cache, about 12 tiles of 256 × 256 × 2 bytes | PSRAM | about 1.5 MB   |
+| Track for drawing, 12 h at 1 Hz, about 43,000 points      | PSRAM | less than 1 MB |
+
+The GPX file on the SD card is the real record of the track. The track in memory is only for drawing.
+
+### 5.4 GNSS
+
+- The board code has one GNSS link: UART or I2C on GPIO43 and GPIO44, as the chosen module needs.
+- A protocol module in `core` parses the stream (NMEA, and UBX for a u-blox module) into one `GnssUpdate` type:
+  position, altitude, speed, course, accuracy, satellites, fix type and UTC time.
+- The driver maps a general power profile to the commands of the module: `Full`, `Cyclic(period)` and
+  `OnOff(period)`. A module without documented power commands supports `Full` only.
+- At start, the driver sets the output to the sentences that `core` needs and, for a UART link, sets 115200 baud.
+  Each configuration step is idempotent, so a restart of the firmware is safe.
+
+### 5.5 Errors
+
+- A driver fault (no SD card, no GNSS data, an I2C error) becomes `Event::Fault`. The status bar shows an icon and the
+  device continues.
+- A panic logs to the serial port and restarts the device. The watchdog timer restarts a device that stops.
+- Track points go to the SD card every few points, so a restart loses a few seconds of track at most.
+
+## 6. Maps
+
+### 6.1 Files on the microSD card
+
+```
+/maps/<region>.raster.pmtiles   PNG tiles, 256 × 256, 8-bit palette, zoom 8 to 16
+/maps/<region>.vector.pmtiles   Ariadna vector tiles, zoom 6 to 15, styles in the metadata
+/tracks/YYYY-MM-DD-HHMM.gpx     recorded tracks
+/routes/*.gpx                   routes and tracks to follow
+/waypoints.gpx                  saved waypoints
+```
+
+- PMTiles v3, with directory compression "none". The device keeps the root directory in RAM and reads leaf
+  directories when it needs them.
+- The card is FAT32 (FAT16 in Wokwi). `embedded-sdmmc` does not read exFAT.
+- At start, the device reads the header of each file in `/maps/`. It selects the file that covers the position and
+  has the map type from the settings.
+
+### 6.2 Projection
+
+- Web Mercator, with latitude limited to ±85.0511°.
+- Each fix is projected once in f64 to a u32 world coordinate (2³² units around the world, about 1 cm).
+- Tile x at zoom z is `wx >> (32 - z)`. The pixel in the tile is `(wx >> (24 - z)) & 255`. The same applies to y.
+- The ESP32-S3 has a single-precision FPU only. f32 is not accurate enough for world coordinates at zoom 16 and
+  higher, so f32 is used only for small relative values.
+
+### 6.3 Raster rendering on the device (M4)
+
+- The tile cache keeps about 12 decoded tiles in RGB565 in PSRAM, with least-recently-used replacement.
+- `minipng` decodes a tile. A 256-entry table converts the palette to RGB565.
+- The map screen copies the visible parts of the tiles around the position into the framebuffer. North-up needs at
+  most 2 × 3 tiles.
+- Zoom steps one level. Zoom 17 shows the tiles of zoom 16 at double size.
+- A missing tile shows a plain background. With no map for the position, the screen shows a grid with the track and
+  the route.
+
+### 6.4 Vector tiles and the shared rasterizer
+
+- The Ariadna vector tile is stored in PMTiles with tile type "other". The tile uses a local 4096 × 4096 grid.
+  Coordinates are delta-encoded, zigzag and varint. Polygons have a ring-end table for holes.
+- Each feature has a geometry type (point, line, polygon), a style ID, a minimum zoom and a draw layer. The features of
+  a tile are sorted by draw layer.
+- The styles (color, width, casing for each style ID and zoom) are in the PMTiles JSON metadata. A style change does
+  not need new geometry.
+- The rasterizer in `map` fills polygons with a scanline fill and draws thick lines. Antialiasing is a flag: on for
+  `mapgen`, off on the device until measurements show it is affordable.
+- The exact byte layout comes from the M4 plan, with tests in `map`.
+
+### 6.5 mapgen
+
+`mapgen` is a host CLI in `tools/mapgen`:
+
+1. It reads OpenStreetMap vector tiles for a bounding box from a Protomaps daily build (ODbL). It extracts the
+   region with the `pmtiles` crate or the `pmtiles` CLI.
+2. It converts the MVT features to Ariadna vector tiles: it maps classes to style IDs, simplifies the geometry for
+   each zoom and sorts the layers.
+3. It renders the raster tiles with the shared rasterizer, with labels, and reduces them to an 8-bit palette PNG.
+4. It writes both PMTiles files.
+
+Every map shows "© OpenStreetMap contributors": on the About screen, and in small text on the map screen.
+
+## 7. Screens and input
+
+### 7.1 Screens
+
+A status bar is on top of every screen: battery level or charging state, GNSS fix state and satellite count, a dot
+while recording, and the clock.
+
+| Screen   | Contents                                                                                                                                                                              |
+| -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Map      | The map, centered on the position. Track, route, waypoints, position arrow, accuracy circle, scale bar, zoom level. During navigation to a waypoint: the distance and an arrow to it. |
+| Position | Coordinates (decimal degrees, DMS or UTM), altitude, accuracy, satellites in use and in view, fix type, time, speed, course.                                                          |
+| Trip     | Distance, moving time, total time, average and maximum speed, ascent, descent, altitude, recording state.                                                                             |
+| Navigate | Waypoints sorted by distance, with distance and direction. Select one to navigate to it. Load a GPX route from `/routes/`.                                                            |
+| Settings | Map type, coordinate format, units, time zone, track interval, GNSS rate in power save, brightness, screen timeout, auto-record, power log, About.                                    |
+
+### 7.2 Buttons
+
+| Button        | Short press                      | Long press (about 1 s)          |
+| ------------- | -------------------------------- | ------------------------------- |
+| Mode (GPIO16) | Next screen                      | Screen off (power save)         |
+| Up            | Zoom in, or move up in a list    | Open the menu of the screen     |
+| Down          | Zoom out, or move down in a list | Mark a waypoint at the position |
+
+- In a menu, Up and Down move the selection. A short Mode press selects. A long Mode press closes the menu.
+- When the screen is off, any button turns it on.
+- One table in the board code maps GPIO0 and GPIO12 to Up and Down. M3 sets the order from the real board.
+- GPIO0 is a strapping pin. Pressed at power-on, it starts download mode. After the start it is a normal input.
+
+### 7.3 Track recording
+
+- Recording starts automatically at the first fix. The "auto-record" setting turns this off.
+- The Trip menu has Start, Stop and New track.
+- Points go to RAM and to the open GPX file. The file is valid GPX after each flush.
+
+### 7.4 Rendering and tests
+
+- `ui` has a small widget set: status bar, text with u8g2 fonts, list menu, large number fields, direction arrow.
+- Each screen draws from a plain snapshot of the `App` state into any `embedded-graphics` `DrawTarget`.
+- Snapshot tests draw each screen to a PNG on the host and compare it with a reference image in the repo.
+  `just ui::bless` updates the reference images.
+
+## 8. Power
+
+### 8.1 Power levels
+
+| Level         | Screen                                                   | GNSS                              | Track                                      | Entered by                                |
+| ------------- | -------------------------------------------------------- | --------------------------------- | ------------------------------------------ | ----------------------------------------- |
+| Active        | On                                                       | Full, 1 Hz                        | Records                                    | Any button                                |
+| Screen off    | Backlight off, ST7796 SLPIN, SPI clock off, no rendering | Setting: 1 Hz or one fix each 5 s | Records, written to SD about once a minute | Long press of Mode, or the screen timeout |
+| Battery empty | "Battery empty" screen                                   | Off                               | GPX file closed                            | VBAT below a limit (default 3.4 V)        |
+
+- After "battery empty", the device goes into deep sleep. A button wakes it.
+- At all levels, `esp-rtos` puts the chip into automatic light sleep with CPU power-down when no task has work.
+  Rendering, DMA and SD writes hold a wake lock.
+- At start, the firmware puts the touch controller into sleep mode and turns off the light sensor.
+
+### 8.2 GNSS during sleep
+
+- I2C link: the module buffers its output. The ESP32 wakes on a timer, reads the latest data and sleeps again.
+- UART link: the ESP32-S3 loses the first bytes when UART data wakes it from light sleep. The firmware learns the time
+  of the burst that the module sends each second. It wakes about 50 ms before the burst and holds a wake lock until
+  the burst ends. With only RMC and GGA at 115200 baud, a burst takes about 15 ms.
+
+### 8.3 Battery
+
+- VBAT comes from SY6970 REG0E. `core` converts the voltage to a percentage with a lithium-ion curve and smooths it.
+- While VBUS is present, the status bar shows "charging" instead of a percentage.
+- The battery task reads every 30 s when active and every 5 min with the screen off.
+- At start, the firmware sets the charge current to the LilyGO limit and starts the SY6970 ADC.
+
+### 8.4 Measurement (M5)
+
+- A "power log" setting writes timestamps, the power level and VBAT to the SD card, because USB serial stops in light
+  sleep.
+- The user measures each power level with a multimeter in series with the battery, or with an INA226 board.
+- Estimates before measurement: about 10 to 20 mA with the screen off, mostly the GNSS module. About 120 mA or more
+  with the screen on at full brightness. The stock 470 mAh cell then lasts about 25 to 45 h with the screen off.
+
+## 9. Simulation and tooling
+
+### 9.1 Wokwi
+
+- `diagram.json` uses `board-esp32-s3-devkitc-1` with `flashSize: "16"`, `psramSize: "8"`, `psramType: "octal"` and
+  `serialInterface: "USB_SERIAL_JTAG"`.
+- The custom chips and parts connect to the GPIO numbers of the real board (table in 2.1).
+- A `wokwi-microsd-card` part is on the shared SPI bus with CS 14. The `wokwi/sdcard/` folder becomes its contents
+  (FAT16, at most 256 MB).
+- Three `wokwi-pushbutton` parts on GPIO0, GPIO12 and GPIO16, with keyboard keys.
+- Custom chips in Rust:
+
+| Chip     | Behavior                                                                                                                                                                                                                                                           |
+| -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `st7796` | SPI device with DC pin and a 222 × 480 framebuffer. It implements the commands that the firmware driver sends (SWRESET, SLPIN, SLPOUT, MADCTL, COLMOD, INVON, CASET, RASET with the offset, RAMWR, DISPON, DISPOFF). The image dims when the backlight pin is low. |
+| `gnss`   | Replays a GPX track that is built into the chip, in the protocol of the chosen module, over the chosen link. Slider controls set the speed and switch the signal off. It accepts the configuration commands of the firmware.                                       |
+| `sy6970` | I2C device at 0x6A with the registers in 2.1. Slider controls set the battery voltage and switch USB power on and off.                                                                                                                                             |
+
+- Touch cannot be simulated: Wokwi does not send pointer input to custom chips.
+- Wokwi runs the CPU at about 8 MHz by default. Rendering is slow in the simulator. Host tests and the real board
+  measure rendering speed.
+- `wokwi-cli` runs scenarios headless (`wokwi/scenarios/*.yaml`): boot, wait for serial text, press buttons, take a
+  screenshot of the `st7796` chip and compare it with a reference image. It needs `WOKWI_CLI_TOKEN`.
+
+### 9.2 Development machines
+
+- The main machine is a headless x86_64 Linux computer. It builds, tests, flashes the board over USB and reads the
+  logs. It runs Wokwi through `wokwi-cli`.
+- A Mac runs the Wokwi extension of VS Code for interactive simulation and GDB. It builds with the same devbox setup.
+  M0 checks whether the Wokwi extension works over VS Code Remote-SSH.
+- devbox works on both machines. The existing x86_64 Linux fixes for the prebuilt `espup` binaries stay.
+
+### 9.3 Commands
+
+| Command                                        | Action                                                                                         |
+| ---------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| `just init`                                    | Install stable Rust with the wasm32 target, the Xtensa toolchain with `espup`, and `wokwi-cli` |
+| `just fmt`                                     | `treefmt`                                                                                      |
+| `just check`                                   | Format check, `clippy` and `cargo deny` for both workspaces                                    |
+| `just test`                                    | All host tests                                                                                 |
+| `just ui::bless`                               | Update the reference images of the snapshot tests                                              |
+| `just firmware::build`, `::flash`, `::monitor` | Build, flash and read the log of the firmware                                                  |
+| `just wokwi::build`                            | Build the chips and the firmware for Wokwi                                                     |
+| `just wokwi::run SCENARIO`                     | Run a scenario with `wokwi-cli`                                                                |
+| `just mapgen ...`                              | Run `mapgen`                                                                                   |
+
+### 9.4 CI
+
+- On each push and pull request: format check, `just check`, `just test`, and a firmware build.
+- Wokwi scenarios run on `master` and on manual runs only. The free Wokwi plan has 50 CI minutes each month.
+
+## 10. Testing
+
+| Level                 | Contents                                                                                                                                 |
+| --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `core` unit tests     | Geo math against known values, GPX write and read, protocol parsing with recorded module logs, track statistics, debounce, battery curve |
+| `core` scenario tests | Event sequences into `App`, with the expected effects and state                                                                          |
+| `map` tests           | PMTiles reader on small test files, PNG decode, vector encode and decode, rasterizer snapshots                                           |
+| `ui` snapshot tests   | Each screen in typical and edge states (no fix, no map, low battery, long names)                                                         |
+| `mapgen` tests        | A full run on a tiny test region                                                                                                         |
+| Chip tests            | Unit tests with a mocked Wokwi API                                                                                                       |
+| Firmware              | Build in CI. Wokwi scenarios. Manual checks on the board for each milestone                                                              |
+
+## 11. Milestones
+
+| #   | Name                      | Result                                                                                                                                                                                |
+| --- | ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| M0  | Foundation                | Old code removed. Workspaces, devbox for Linux and macOS, `just`, CI, new `AGENTS.md`. The firmware boots and logs on the board and in Wokwi. The Remote-SSH check for Wokwi is done. |
+| M1  | Display                   | ST7796 driver with a PSRAM framebuffer and DMA, backlight control, the `st7796` chip, the status bar, the snapshot test setup.                                                        |
+| M2  | GNSS                      | The module driver and protocol parser, the `gnss` chip, the Position screen.                                                                                                          |
+| M3  | Buttons, screens, battery | Debounce, the `App` state machine with all five screens (placeholders where the data comes later), menus, settings storage, the SY6970 driver and chip, the battery level.            |
+| M4  | Raster map                | `mapgen` v1 with the vector format and the shared rasterizer, the SD card on the shared bus, the PMTiles reader, the tile cache, the Map screen with zoom and overlays.               |
+| M5  | Power save                | Power levels, automatic light sleep, GNSS power profiles, the power log, measurements, the battery-life target.                                                                       |
+| M6  | Track and trip            | GPX recording, trip statistics, the track on the map.                                                                                                                                 |
+| M7  | Navigate                  | Waypoints, GPX routes, navigation to a waypoint.                                                                                                                                      |
+| M8  | Vector maps on the device | The rasterizer on the device and the map type setting.                                                                                                                                |
+
+After M6, the device is ready for a real hike. Later work: vector labels, contour lines, touch, compass, map download
+over Wi-Fi.
+
+## 12. Open decisions
+
+| Decision             | Needed before                       | Notes                                                                                                                                                                  |
+| -------------------- | ----------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| GNSS module          | M2 (the module must arrive in time) | Cheap (AliExpress) and 3.3 V capable. The research recommends a u-blox M10 board with Qwiic, for example the SparkFun SAM-M10Q, but the user prefers a cheaper module. |
+| Display driver crate | M1                                  | `mipidsi` or `lcd-async`, by DMA support from a PSRAM framebuffer.                                                                                                     |
+| Battery-life target  | End of M5                           | From the measurements.                                                                                                                                                 |
+
+## 13. Conventions
+
+The new `AGENTS.md` (written in M0) describes these conventions:
+
+- One derive attribute on each line. The existing `rustfmt.toml` stays.
+- Unit tests in the same file (`#[cfg(test)] mod tests`). Integration and snapshot tests in `tests/`.
+- Hardware traits live in the crate that uses them. Fakes for tests live next to the tests.
+- No `unwrap` or `expect` in firmware code after the start-up phase. Start-up code uses `expect` with a message.
+- Each crate has its own error enum.
