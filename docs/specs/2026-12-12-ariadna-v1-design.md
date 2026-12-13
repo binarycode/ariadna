@@ -423,7 +423,12 @@ while recording, and the clock.
 - The main machine is a headless x86_64 Linux computer. It builds, tests, flashes the board over USB and reads the
   logs. It runs Wokwi through `wokwi-cli`.
 - A Mac runs the Wokwi extension of VS Code for interactive simulation and GDB. It builds with the same devbox setup.
-  M0 checks whether the Wokwi extension works over VS Code Remote-SSH.
+- The Wokwi extension works over VS Code Remote-SSH (checked in M0, 2026-12-13): VS Code on the Mac opens the repo on
+  the Linux computer, builds there, and the simulator boots the firmware to `boot ok`. The login shell on the Linux
+  computer is fish, so the Mac needs `"remote.SSH.remotePlatform": {"<host>": "linux"}`. Without it, Remote-SSH
+  sends its bash setup script to fish and times out.
+- The firmware logs lines that end with `\n` only. `diagram.json` sets `serialMonitor.convertEol`, so the Wokwi
+  serial monitor shows them correctly.
 - devbox works on both machines. The existing x86_64 Linux fixes for the prebuilt `espup` binaries stay.
 
 ### 9.3 Commands

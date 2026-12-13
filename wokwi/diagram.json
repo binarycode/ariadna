@@ -17,5 +17,9 @@
     }
   ],
   "connections": [],
-  "dependencies": {}
+  "dependencies": {},
+  "serialMonitor": {
+    "display": "terminal",
+    "convertEol": true
+  }
 }
