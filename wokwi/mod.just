@@ -1,3 +1,4 @@
+# Boot the firmware in Wokwi and wait for "boot ok". Token: WOKWI_CLI_TOKEN or bws
 smoke:
     #!/usr/bin/env bash
     set -euo pipefail
