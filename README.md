@@ -28,6 +28,9 @@ Flashing needs access to the serial port. On Linux, add your user to the serial 
 distributions, `uucp` on Arch, `dialout` added to `users.users.<name>.extraGroups` on NixOS.
 
 `just wokwi::smoke` needs a token. Create one at <https://wokwi.com/dashboard/ci> and export it as `WOKWI_CLI_TOKEN`.
+If the variable is not set and `bws` (Bitwarden Secrets Manager) is installed, the recipe reads the secret
+`wokwi-cli-token` instead. Every run spends minutes of the Wokwi plan (50 minutes in 30 days on the free plan), so CI
+does not run Wokwi.
 
 ## Simulation in VS Code
 

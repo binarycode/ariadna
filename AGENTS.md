@@ -57,7 +57,7 @@ Run all commands from the repo root.
 | `just firmware::check`   | Clippy and `cargo deny` for the firmware                                               |
 | `just firmware::flash`   | Build, flash and run the firmware                                                      |
 | `just firmware::monitor` | Read the serial log                                                                    |
-| `just wokwi::smoke`      | Boot the firmware in Wokwi. Needs `WOKWI_CLI_TOKEN` from wokwi.com/dashboard/ci        |
+| `just wokwi::smoke`      | Boot the firmware in Wokwi. Token: `WOKWI_CLI_TOKEN`, else the bws `wokwi-cli-token`   |
 
 CI is `.github/workflows/ci.yaml`. Run `just fmt`, `just check` and `just test` before you commit.
 

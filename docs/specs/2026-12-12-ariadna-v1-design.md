@@ -443,7 +443,10 @@ while recording, and the clock.
 ### 9.4 CI
 
 - On each push and pull request: format check, `just check`, `just test`, and a firmware build.
-- Wokwi scenarios run on `master` and on manual runs only. The free Wokwi plan has 50 CI minutes each month.
+- CI does not run Wokwi. Every `wokwi-cli` run spends minutes of the Wokwi plan, on a development machine too. The
+  free plan has 50 minutes in each rolling 30 days and 5 minutes for one run. The Wokwi checks run on the development
+  machines only. If the minutes run short, the alternatives are tests on the real board and the Espressif fork of
+  QEMU (decided 2026-12-13).
 
 ## 10. Testing
 
@@ -455,7 +458,7 @@ while recording, and the clock.
 | `ui` snapshot tests   | Each screen in typical and edge states (no fix, no map, low battery, long names)                                                         |
 | `mapgen` tests        | A full run on a tiny test region                                                                                                         |
 | Chip tests            | Unit tests with a mocked Wokwi API                                                                                                       |
-| Firmware              | Build in CI. Wokwi scenarios. Manual checks on the board for each milestone                                                              |
+| Firmware              | Build in CI. Wokwi scenarios on the development machines. Manual checks on the board for each milestone                                  |
 
 ## 11. Milestones
 
