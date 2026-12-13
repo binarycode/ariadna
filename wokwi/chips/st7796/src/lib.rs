@@ -9,6 +9,11 @@ mod panel;
 pub use backlight::BacklightTimer;
 pub use panel::Panel;
 
+// The chip keeps its own copy of the panel geometry on purpose. It models the
+// glass on its own, so a wrong offset or MADCTL in the firmware driver fails
+// the Wokwi scenario. Sharing these constants with `ariadna-ui` or the
+// firmware would hide that.
+
 /// Visible width in pixels.
 pub const WIDTH: u16 = 222;
 /// Visible height in pixels.

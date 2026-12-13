@@ -13,7 +13,7 @@ build: chips
 smoke: (cli "--timeout" "30000" "--expect-text" "boot ok" "--fail-text" "boot failed")
 
 # Run a Wokwi scenario from wokwi/scenarios (spends Wokwi minutes)
-run SCENARIO: (cli "--timeout" "60000" "--scenario" ("scenarios/" + SCENARIO + ".yaml"))
+run SCENARIO: (cli "--timeout" "60000" "--fail-text" "= PANIC =" "--scenario" ("scenarios/" + SCENARIO + ".yaml"))
 
 # Get the token (WOKWI_CLI_TOKEN, else bws), build, then run wokwi-cli with ARGS on wokwi/
 [positional-arguments]

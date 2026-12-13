@@ -250,7 +250,8 @@ The model handles these commands:
 - Build: `cargo build --release --target wasm32-unknown-unknown -p ariadna-chip-st7796`. The recipe copies the
   `.wasm` and `chip.json` to `wokwi/build/st7796.chip.wasm` and `.json` (the folder is in `.gitignore`).
   `wokwi.toml` gets `[[chip]] name = "st7796"`. The chips need the linker argument `--export-table` (the old Ariadna
-  chip used it), set for the `wasm32-unknown-unknown` target in a root `.cargo/config.toml`. They do not need
+  chip used it) and `--import-undefined` (without it the wasm link fails with "undefined symbol" for every Wokwi
+  function, because the `wokwi_chip_ll` extern block has no import module), set for the `wasm32-unknown-unknown` target in a root `.cargo/config.toml`. They do not need
   `build-std`.
 - `diagram.json`: the chip part with id `lcd`, wired to the board GPIOs of main spec 2.1.
 
