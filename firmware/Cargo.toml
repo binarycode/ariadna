@@ -10,6 +10,8 @@ license = "MIT"
 
 [dependencies]
 ariadna-core = { path = "../crates/core" }
+ariadna-ui = { path = "../crates/ui" }
+critical-section = "1.2"
 esp-hal = { version = "~1.3.0", features = ["esp32s3", "log-04", "unstable"] }
 esp-rtos = { version = "0.5.0", features = [
   "embassy",
