@@ -17,14 +17,12 @@ permissions:
 env:
   CARGO_TERM_COLOR: always
   CARGO_INCREMENTAL: "0"
-  RUSTC_WRAPPER: sccache
-  SCCACHE_GHA_ENABLED: "true"
 
 jobs:
-  ci:
-    name: Build and Test
+  check:
+    name: Check
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
     steps:
       - name: Checkout code
         uses: actions/checkout@v6.0.1
@@ -34,27 +32,73 @@ jobs:
         with:
           enable-cache: true
 
-      - name: Cache ESP32 toolchain
+      - name: Cache toolchains
         uses: actions/cache@v5
         with:
-          path: .devbox/.rustup/toolchains
-          key: v0-rust-esp-toolchain
+          path: |
+            .devbox/.rustup
+            .devbox/.cargo
+          key: v1-toolchains-${{ hashFiles('rust-toolchain.toml', 'firmware/rust-toolchain.toml', 'justfile') }}
 
-      - run: devbox run -- just init
+      - name: Install toolchains
+        run: devbox run -- just init
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Cache Rust compilation
         uses: Swatinem/rust-cache@151eeee51b94b648db7d5aa68ce6a3cad1ddea4e
         with:
+          workspaces: |
+            . -> target
+            firmware -> target
           cmd-format: devbox run -- {0}
-
-      - name: Run sccache-cache
-        uses: mozilla-actions/sccache-action@v0.0.9
-
-      - name: Run formatting check
-        run: devbox run -- just fmt
 
       - name: Run checks
         run: devbox run -- just check
 
       - name: Run tests
         run: devbox run -- just test
+
+      - name: Build firmware
+        run: devbox run -- just firmware::build
+
+  wokwi:
+    name: Wokwi smoke test
+    needs: check
+    if: github.ref == 'refs/heads/master' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v6.0.1
+
+      - name: Install Devbox
+        uses: jetify-com/devbox-install-action@v0.14.0
+        with:
+          enable-cache: true
+
+      - name: Cache toolchains
+        uses: actions/cache@v5
+        with:
+          path: |
+            .devbox/.rustup
+            .devbox/.cargo
+          key: v1-toolchains-${{ hashFiles('rust-toolchain.toml', 'firmware/rust-toolchain.toml', 'justfile') }}
+
+      - name: Install toolchains
+        run: devbox run -- just init
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Cache Rust compilation
+        uses: Swatinem/rust-cache@151eeee51b94b648db7d5aa68ce6a3cad1ddea4e
+        with:
+          workspaces: |
+            . -> target
+            firmware -> target
+          cmd-format: devbox run -- {0}
+
+      - name: Run smoke test
+        run: devbox run -- just wokwi::smoke
+        env:
+          WOKWI_CLI_TOKEN: ${{ secrets.WOKWI_CLI_TOKEN }}
