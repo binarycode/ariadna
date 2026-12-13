@@ -8,6 +8,7 @@ use embassy_time::Duration;
 use embassy_time::Timer;
 use esp_backtrace as _;
 use esp_hal::clock::CpuClock;
+use esp_hal::psram::Psram;
 use esp_hal::psram::PsramConfig;
 use esp_hal::psram::PsramMode;
 use esp_hal::psram::PsramSize;
@@ -34,11 +35,14 @@ async fn main(spawner: Spawner) -> ! {
     });
 
     esp_alloc::heap_allocator!(#[esp_hal::ram(reclaimed)] size: 65536);
-    esp_alloc::psram_allocator!(peripherals.PSRAM, esp_hal::psram, PsramConfig {
+    let psram = Psram::new(peripherals.PSRAM, PsramConfig {
         mode: PsramMode::OctalSpi,
-        size: PsramSize::Size(8 * 1024 * 1024),
+        size: PsramSize::AutoDetect,
         ..Default::default()
     });
+    if psram.raw_parts().1 > 0 {
+        esp_alloc::psram_allocator!(&psram);
+    }
 
     let free = esp_alloc::HEAP.free();
     log::info!("heap free: {free} bytes");
