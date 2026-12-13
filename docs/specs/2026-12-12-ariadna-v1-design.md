@@ -48,26 +48,28 @@ screen off most of the time.
 Sources: the [LilyGO repo](https://github.com/Xinyuan-LilyGO/T-Display-S3-Pro) (README, `examples/factory/utilities.h`,
 schematic `T-Display-Pro.pdf`, TFT_eSPI setup 214).
 
-| Item                            | Value                                                                                                                              |
-| ------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| MCU                             | ESP32-S3R8                                                                                                                         |
-| Flash                           | 16 MB                                                                                                                              |
-| PSRAM                           | 8 MB octal (OPI)                                                                                                                   |
-| Display                         | ST7796, 222 × 480 IPS, 4-wire SPI, about 450 cd/m²                                                                                 |
-| Display SPI                     | MOSI 17, SCLK 18, MISO 8, CS 39, DC 9, RST 47                                                                                      |
-| Display settings in LilyGO code | BGR, inversion on, 40 MHz, column offset 49 in portrait                                                                            |
-| Backlight                       | GPIO48. Board V1.0: PWM. Board V1.1: constant-current driver with 16 levels set by pulse count, off after more than about 3 ms low |
-| microSD                         | Same SPI bus as the display, CS 14                                                                                                 |
-| I2C bus                         | SDA 5, SCL 6                                                                                                                       |
-| SY6970 charger                  | I2C 0x6A. No fuel gauge                                                                                                            |
-| CST226SE touch                  | I2C 0x5A, RST 13, INT 21                                                                                                           |
-| LTR-553ALS light sensor         | I2C 0x23 (not fitted on every variant)                                                                                             |
-| Shared interrupt line           | GPIO21 (touch, SY6970 and the sensor connectors)                                                                                   |
-| Buttons                         | GPIO0 (BOOT), GPIO12, GPIO16, plus RESET                                                                                           |
-| Left Qwiic port                 | GND, 3.3 V, GPIO43, GPIO44 (UART0 pins, usable as UART or I2C)                                                                     |
-| Right Qwiic port                | GND, 3.3 V, SDA 5, SCL 6 (the shared I2C bus)                                                                                      |
-| 5 V                             | Only on the expansion header, and only with USB connected or with the SY6970 boost (OTG) on                                        |
-| Battery                         | Stock cell 470 mAh. A physical switch disconnects it                                                                               |
+| Item                                        | Value                                                                                                                                                                                                                                        |
+| ------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| MCU                                         | ESP32-S3R8                                                                                                                                                                                                                                   |
+| Flash                                       | 16 MB                                                                                                                                                                                                                                        |
+| PSRAM                                       | 8 MB octal (OPI)                                                                                                                                                                                                                             |
+| Display                                     | ST7796, 222 × 480 IPS, 4-wire SPI, about 450 cd/m²                                                                                                                                                                                           |
+| Display SPI                                 | MOSI 17, SCLK 18, MISO 8, CS 39, DC 9, RST 47                                                                                                                                                                                                |
+| Display settings in LilyGO code             | BGR, inversion on, 40 MHz, column offset 49 in portrait                                                                                                                                                                                      |
+| Backlight                                   | GPIO48. Board V1.0: PWM. Board V1.1: constant-current driver with 16 levels set by pulse count, off after more than about 3 ms low. Confirmed 2026-12-13: our board is V1.1 (the pulse method dims in visible steps and switches off and on) |
+| microSD                                     | Same SPI bus as the display, CS 14                                                                                                                                                                                                           |
+| I2C bus                                     | SDA 5, SCL 6                                                                                                                                                                                                                                 |
+| SY6970 charger                              | I2C 0x6A. No fuel gauge                                                                                                                                                                                                                      |
+| CST226SE touch                              | I2C 0x5A, RST 13, INT 21                                                                                                                                                                                                                     |
+| LTR-553ALS light sensor                     | I2C 0x23 (not fitted on every variant)                                                                                                                                                                                                       |
+| Shared interrupt line                       | GPIO21 (touch, SY6970 and the sensor connectors)                                                                                                                                                                                             |
+| Display on our board (confirmed 2026-12-13) | `MADCTL` 0x48 (MX and BGR), inversion on, column offset 49 (visible columns 49 to 270 of 320). Text upright, colours right, all four edges seen                                                                                              |
+| Display SPI speed (confirmed 2026-12-13)    | 80 MHz, frame 22 ms (40 MHz: 43 ms). No flicker or wrong pixels in 75 s                                                                                                                                                                      |
+| Buttons                                     | GPIO0 (BOOT), GPIO12, GPIO16, plus RESET                                                                                                                                                                                                     |
+| Left Qwiic port                             | GND, 3.3 V, GPIO43, GPIO44 (UART0 pins, usable as UART or I2C)                                                                                                                                                                               |
+| Right Qwiic port                            | GND, 3.3 V, SDA 5, SCL 6 (the shared I2C bus)                                                                                                                                                                                                |
+| 5 V                                         | Only on the expansion header, and only with USB connected or with the SY6970 boost (OTG) on                                                                                                                                                  |
+| Battery                                     | Stock cell 470 mAh. A physical switch disconnects it                                                                                                                                                                                         |
 
 SY6970 registers that the firmware uses (from LilyGO `XPowersLib`, `PowersSY6970.tpp`):
 
@@ -84,12 +86,9 @@ SY6970 registers that the firmware uses (from LilyGO `XPowersLib`, `PowersSY6970
 LilyGO notes: the VBAT reading is not valid while USB power is present. The charge current must stay low (LilyGO
 recommends less than 200 mA). Charging must be off when no battery is connected, or the board can shut down.
 
-These facts are not confirmed and the milestones must check them on the real board:
+This fact is not confirmed and a milestone must check it on the real board:
 
-- The board revision (V1.0 or V1.1), which decides the backlight method.
-- The physical order of the three buttons.
-- SPI at 80 MHz. The board does not use the IO MUX pins of SPI2, so 40 MHz is the safe start.
-- The exact display offsets for the 222-pixel width.
+- The physical order of the three buttons (M3 checks it).
 
 ### 2.2 GNSS module
 
@@ -164,23 +163,23 @@ Rules:
 
 Starting versions, as of 2026-12-12. Milestone M0 checks them and pins them.
 
-| Purpose          | Choice                                                                                        |
-| ---------------- | --------------------------------------------------------------------------------------------- |
-| HAL              | `esp-hal` 1.3, pinned with `~1.3`, feature `unstable` (DMA, PSRAM, sleep)                     |
-| Async runtime    | Embassy (`embassy-executor` 0.10, `embassy-time` 0.5, `embassy-sync`), `esp-rtos` 0.5         |
-| Heap             | `esp-alloc` 0.12, with PSRAM added as heap                                                    |
-| Logging          | `log` + `esp-log`. Not `defmt`, because Wokwi shows `defmt` output raw                        |
-| Panic            | `esp-backtrace`, then restart                                                                 |
-| Display driver   | Our own async ST7796 driver in `firmware/src/board/` (decided in M1, see the M1 design)       |
-| Graphics         | `embedded-graphics` 0.8, `u8g2-fonts` 0.9                                                     |
-| SD card          | `embedded-sdmmc` 0.10 (FAT16 and FAT32, blocking)                                             |
-| Settings storage | `sequential-storage` 8 on a `FlashRegion` from `esp-bootloader-esp-idf` 0.7                   |
-| NMEA             | `nmea` 0.8 with default features off                                                          |
-| UBX (if u-blox)  | `ublox` 0.10, plus hand-built frames for the CFG-PM keys that the crate lacks                 |
-| PNG              | `minipng` (no_std, decodes into a caller buffer)                                              |
-| Errors           | an error enum for each crate. No `anyhow` in `no_std` crates                                  |
-| Toolchain        | `espup` 0.19 (Xtensa Rust 1.100), `espflash` 4.7, `probe-rs-tools` 0.32                       |
-| Wokwi chips      | Rust to `wasm32-unknown-unknown` on `wokwi_chip_ll` 0.2, with a thin safe wrapper in the repo |
+| Purpose          | Choice                                                                                                 |
+| ---------------- | ------------------------------------------------------------------------------------------------------ |
+| HAL              | `esp-hal` 1.3, pinned with `~1.3`, feature `unstable` (DMA, PSRAM, sleep)                              |
+| Async runtime    | Embassy (`embassy-executor` 0.10, `embassy-time` 0.5, `embassy-sync`), `esp-rtos` 0.5                  |
+| Heap             | `esp-alloc` 0.12, with PSRAM added as heap                                                             |
+| Logging          | `log` + `esp-log`. Not `defmt`, because Wokwi shows `defmt` output raw                                 |
+| Panic            | `esp-backtrace`, then restart                                                                          |
+| Display driver   | Our own async ST7796 driver in `firmware/src/board/` (decided in M1, see the M1 design), SPI at 80 MHz |
+| Graphics         | `embedded-graphics` 0.8, `u8g2-fonts` 0.9                                                              |
+| SD card          | `embedded-sdmmc` 0.10 (FAT16 and FAT32, blocking)                                                      |
+| Settings storage | `sequential-storage` 8 on a `FlashRegion` from `esp-bootloader-esp-idf` 0.7                            |
+| NMEA             | `nmea` 0.8 with default features off                                                                   |
+| UBX (if u-blox)  | `ublox` 0.10, plus hand-built frames for the CFG-PM keys that the crate lacks                          |
+| PNG              | `minipng` (no_std, decodes into a caller buffer)                                                       |
+| Errors           | an error enum for each crate. No `anyhow` in `no_std` crates                                           |
+| Toolchain        | `espup` 0.19 (Xtensa Rust 1.100), `espflash` 4.7, `probe-rs-tools` 0.32                                |
+| Wokwi chips      | Rust to `wasm32-unknown-unknown` on `wokwi_chip_ll` 0.2, with a thin safe wrapper in the repo          |
 
 Reasons for `esp-hal` and Embassy instead of `esp-idf` with `std`: automatic light sleep with CPU power-down,
 Espressif funds `esp-hal`, no ESP-IDF C build, and async tasks fit an event-driven device. Reasons for an own UI

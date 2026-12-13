@@ -15,7 +15,7 @@ ariadna/
 │   ├── map/                          later
 │   └── ui/                           ariadna-ui, no_std (exists)
 ├── firmware/                         separate workspace, esp toolchain (exists)
-│   └── src/board/                    later
+│   └── src/board/                    ST7796 driver, backlight (exists)
 ├── tools/mapgen/                     later
 ├── wokwi/                            wokwi.toml, diagram.json, mod.just (exists)
 │   ├── chips/api/                    ariadna-wokwi-api, safe Wokwi chip API, wasm32 only (exists)

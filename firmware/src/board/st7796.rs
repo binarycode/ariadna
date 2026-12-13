@@ -12,7 +12,7 @@ use esp_hal::spi;
 use esp_hal::spi::master::SpiDma;
 
 /// The SPI clock at start-up.
-pub const SPI_FREQUENCY_MHZ: u32 = 40;
+pub const SPI_FREQUENCY_MHZ: u32 = 80;
 /// The first of the controller's 320 columns that the glass shows.
 pub const COLUMN_OFFSET: u16 = 49;
 /// MX and BGR: portrait, rotation 0 in LilyGO's code.
