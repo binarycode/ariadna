@@ -3,10 +3,12 @@
 extern crate alloc;
 
 pub mod colors;
+pub mod display_test;
 pub mod fonts;
 pub mod framebuffer;
 pub mod status_bar;
 
+pub use display_test::draw_display_test;
 pub use framebuffer::Error;
 pub use framebuffer::Framebuffer;
 pub use framebuffer::SCREEN_HEIGHT;

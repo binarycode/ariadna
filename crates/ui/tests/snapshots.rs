@@ -6,9 +6,12 @@ use ariadna_ui::Battery;
 use ariadna_ui::Clock;
 use ariadna_ui::Fix;
 use ariadna_ui::Framebuffer;
+use ariadna_ui::SCREEN_HEIGHT;
+use ariadna_ui::SCREEN_WIDTH;
 use ariadna_ui::STATUS_BAR_HEIGHT;
 use ariadna_ui::StatusBar;
 use ariadna_ui::buffer_len;
+use ariadna_ui::draw_display_test;
 use embedded_graphics::pixelcolor::Rgb565;
 use embedded_graphics::pixelcolor::Rgb888;
 use embedded_graphics::prelude::*;
@@ -139,4 +142,12 @@ fn status_bar_widest() {
         clock: Some(Clock { hours: 23, minutes: 59 }),
         battery: Battery::Level(100),
     });
+}
+
+#[test]
+fn display_test() {
+    let mut bytes = vec![0xAA; buffer_len(SCREEN_WIDTH, SCREEN_HEIGHT)];
+    let mut frame = Framebuffer::new(&mut bytes, SCREEN_WIDTH, SCREEN_HEIGHT).expect("frame size");
+    draw_display_test(&mut frame).expect("draw display test");
+    assert_snapshot("display_test", &frame);
 }
