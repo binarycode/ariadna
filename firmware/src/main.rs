@@ -34,12 +34,16 @@ async fn main(spawner: Spawner) -> ! {
         version: env!("CARGO_PKG_VERSION")
     });
 
+    // The reclaimed region on esp32s3 with esp-bootloader-esp-idf 0.7 is 65552
+    // bytes, so 65536 fits; the plan's 73744 overflows.
     esp_alloc::heap_allocator!(#[esp_hal::ram(reclaimed)] size: 65536);
     let psram = Psram::new(peripherals.PSRAM, PsramConfig {
         mode: PsramMode::OctalSpi,
         size: PsramSize::AutoDetect,
         ..Default::default()
     });
+    // A zero-size PSRAM region panics. AutoDetect plus this check makes a
+    // missing or smaller PSRAM report `boot failed`.
     if psram.raw_parts().1 > 0 {
         esp_alloc::psram_allocator!(&psram);
     }

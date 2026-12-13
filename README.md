@@ -25,7 +25,7 @@ foundation: the workspaces, the tooling, CI and a firmware that boots.
 Without a shell, run a recipe as `devbox run -- just test`.
 
 Flashing needs access to the serial port. On Linux, add your user to the serial group: `dialout` on most
-distributions, `uucp` on Arch, `extraGroups` on NixOS.
+distributions, `uucp` on Arch, `dialout` added to `users.users.<name>.extraGroups` on NixOS.
 
 `just wokwi::smoke` needs a token. Create one at <https://wokwi.com/dashboard/ci> and export it as `WOKWI_CLI_TOKEN`.
 

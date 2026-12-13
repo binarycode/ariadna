@@ -9,9 +9,16 @@ if [ -x "$dest" ] && [ "$("$dest" --version 2>/dev/null | head -n1 | grep -o '[0
   exit 0
 fi
 
+# sha256 of the release assets of wokwi-cli v0.29.1 (GitHub release metadata)
 case "$(uname -s) $(uname -m)" in
-"Linux x86_64") asset="wokwi-cli-linuxstatic-x64" ;;
-"Darwin arm64") asset="wokwi-cli-macos-arm64" ;;
+"Linux x86_64")
+  asset="wokwi-cli-linuxstatic-x64"
+  sha256="3c9d6da007d008a3822ab468318037285440055132c59fd659d7306e40f14258"
+  ;;
+"Darwin arm64")
+  asset="wokwi-cli-macos-arm64"
+  sha256="94da96ee53af922506f0e4d3eb9bec0684a786c8fe27dc114cc84d27f653eb3d"
+  ;;
 *)
   echo "unsupported platform: $(uname -s) $(uname -m)" >&2
   exit 1
@@ -19,5 +26,21 @@ case "$(uname -s) $(uname -m)" in
 esac
 
 mkdir -p "$(dirname "$dest")"
-curl -fsSL "https://github.com/wokwi/wokwi-cli/releases/download/v${version}/${asset}" -o "$dest"
-chmod +x "$dest"
+tmp="$(mktemp "$dest.XXXXXX")"
+trap 'rm -f "$tmp"' EXIT
+
+curl -fsSL --retry 3 "https://github.com/wokwi/wokwi-cli/releases/download/v${version}/${asset}" -o "$tmp"
+
+if command -v sha256sum >/dev/null 2>&1; then
+  actual="$(sha256sum "$tmp" | cut -d' ' -f1)"
+else
+  actual="$(shasum -a 256 "$tmp" | cut -d' ' -f1)"
+fi
+
+if [ "$actual" != "$sha256" ]; then
+  echo "wokwi-cli checksum mismatch: expected $sha256, got $actual" >&2
+  exit 1
+fi
+
+chmod +x "$tmp"
+mv -f "$tmp" "$dest"

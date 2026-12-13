@@ -34,26 +34,30 @@ Only `firmware` touches hardware.
   `xtensa-esp32s3-none-elf` and `build-std`.
 - Run `cargo` for firmware code in `firmware/`. The `esp` pin is in `firmware/rust-toolchain.toml`. From the root,
   cargo picks stable 1.100.0 and fails. The `firmware::*` recipes `cd` there themselves.
+- `devbox run` always runs at the repo root, whatever the current directory. `cd firmware && devbox run -- cargo build`
+  builds the root workspace and never the firmware. Use `devbox run -- just firmware::...` or
+  `devbox run -- bash -c 'cd firmware && cargo ...'`. Inside `devbox shell` the current directory is kept.
 - `rustfmt.toml` uses nightly options. Format with `just fmt` (treefmt with `rustfmt +nightly-2026-12-01`). Do not
   run `cargo fmt`.
-- devbox provides every tool. `RUSTUP_HOME` and `CARGO_HOME` point into `.devbox/`, so nothing global is used. Run
+- devbox provides every tool. `RUSTUP_HOME` and `CARGO_HOME` point into `.devbox/`, so the toolchains live in `.devbox/`. The only file outside the repo is the `~/.espup/esp-clang` symlink that espup
+  creates (it points into the checkout that last ran `just init`). The no_std firmware does not need it. Run
   recipes with `devbox run -- just ...` or inside `devbox shell`.
 
 ## Commands
 
 Run all commands from the repo root.
 
-| Command                  | Action                                                                          |
-| ------------------------ | ------------------------------------------------------------------------------- |
-| `just init`              | Install the toolchains, `espup` and `wokwi-cli`                                 |
-| `just fmt`               | Format everything with `treefmt`                                                |
-| `just check`             | Format check, clippy, `cargo deny` and `just firmware::check`                   |
-| `just test`              | Host tests of the root workspace                                                |
-| `just firmware::build`   | Build the firmware                                                              |
-| `just firmware::check`   | Clippy and `cargo deny` for the firmware                                        |
-| `just firmware::flash`   | Build, flash and run the firmware                                               |
-| `just firmware::monitor` | Read the serial log                                                             |
-| `just wokwi::smoke`      | Boot the firmware in Wokwi. Needs `WOKWI_CLI_TOKEN` from wokwi.com/dashboard/ci |
+| Command                  | Action                                                                                 |
+| ------------------------ | -------------------------------------------------------------------------------------- |
+| `just init`              | Install the toolchains (`espup`, from devbox, installs the Xtensa one) and `wokwi-cli` |
+| `just fmt`               | Format everything with `treefmt`                                                       |
+| `just check`             | Format check, clippy, `cargo deny` and `just firmware::check`                          |
+| `just test`              | Host tests of the root workspace                                                       |
+| `just firmware::build`   | Build the firmware                                                                     |
+| `just firmware::check`   | Clippy and `cargo deny` for the firmware                                               |
+| `just firmware::flash`   | Build, flash and run the firmware                                                      |
+| `just firmware::monitor` | Read the serial log                                                                    |
+| `just wokwi::smoke`      | Boot the firmware in Wokwi. Needs `WOKWI_CLI_TOKEN` from wokwi.com/dashboard/ci        |
 
 CI is `.github/workflows/ci.yaml`. Run `just fmt`, `just check` and `just test` before you commit.
 

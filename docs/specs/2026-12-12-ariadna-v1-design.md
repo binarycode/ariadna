@@ -169,7 +169,7 @@ Starting versions, as of 2026-12-12. Milestone M0 checks them and pins them.
 | HAL              | `esp-hal` 1.3, pinned with `~1.3`, feature `unstable` (DMA, PSRAM, sleep)                     |
 | Async runtime    | Embassy (`embassy-executor` 0.10, `embassy-time` 0.5, `embassy-sync`), `esp-rtos` 0.5         |
 | Heap             | `esp-alloc` 0.12, with PSRAM added as heap                                                    |
-| Logging          | `log` + `esp-println`. Not `defmt`, because Wokwi shows `defmt` output raw                    |
+| Logging          | `log` + `esp-log`. Not `defmt`, because Wokwi shows `defmt` output raw                        |
 | Panic            | `esp-backtrace`, then restart                                                                 |
 | Display driver   | `mipidsi` 0.10 (`ST7796` model) or `lcd-async` 0.1.3, decided in M1 by DMA support            |
 | Graphics         | `embedded-graphics` 0.8, `u8g2-fonts` 0.9                                                     |
