@@ -14,8 +14,25 @@
         "psramType": "octal",
         "serialInterface": "USB_SERIAL_JTAG"
       }
+    },
+    {
+      "type": "chip-st7796",
+      "id": "lcd",
+      "top": 0,
+      "left": 300,
+      "attrs": {}
     }
   ],
-  "connections": [],
+  "connections": [
+    ["esp:17", "lcd:MOSI", "green", []],
+    ["esp:18", "lcd:SCK", "orange", []],
+    ["esp:39", "lcd:CS", "blue", []],
+    ["esp:9", "lcd:DC", "violet", []],
+    ["esp:47", "lcd:RST", "white", []],
+    ["esp:48", "lcd:BL", "yellow", []],
+    ["esp:8", "lcd:MISO", "gray", []],
+    ["esp:3V3.1", "lcd:VCC", "red", []],
+    ["esp:GND.1", "lcd:GND", "black", []]
+  ],
   "dependencies": {}
 }

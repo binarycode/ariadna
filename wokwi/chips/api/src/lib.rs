@@ -1,0 +1,139 @@
+//! Safe functions over the Wokwi custom chip API (`wokwi_chip_ll`).
+//!
+//! Only for `wasm32`, so that host builds and tests never link the Wokwi
+//! imports. Callbacks get a null `user_data`: each chip keeps its state in one
+//! static.
+
+#![cfg(target_arch = "wasm32")]
+
+use std::ffi::CString;
+use std::ffi::c_void;
+use std::ptr;
+
+pub use wokwi_chip_ll::BufferId;
+pub use wokwi_chip_ll::HIGH;
+pub use wokwi_chip_ll::INPUT;
+pub use wokwi_chip_ll::LOW;
+pub use wokwi_chip_ll::NO_PIN;
+pub use wokwi_chip_ll::PinId;
+pub use wokwi_chip_ll::SPIDevId;
+pub use wokwi_chip_ll::TimerId;
+
+/// Called with the new level (`LOW` or `HIGH`) of a watched pin.
+pub type PinChange = extern "C" fn(user_data: *mut c_void, pin: PinId, value: u32);
+/// Called when an SPI transaction ends, with the number of bytes received.
+pub type SpiDone = extern "C" fn(user_data: *mut c_void, buffer: *mut u8, count: u32);
+/// Called when a timer fires.
+pub type TimerCallback = extern "C" fn(user_data: *mut c_void);
+
+/// Prints to the simulator log. A message with a NUL byte is dropped.
+pub fn debug_print(message: &str) {
+    if let Ok(message) = CString::new(message) {
+        // SAFETY: the string is NUL-terminated and outlives the call.
+        unsafe { wokwi_chip_ll::debugPrint(message.as_ptr()) }
+    }
+}
+
+/// Only valid inside `chip_init`.
+pub fn pin_init(name: &str, mode: u32) -> PinId {
+    let name = CString::new(name).expect("pin names have no NUL byte");
+    // SAFETY: the string is NUL-terminated and outlives the call.
+    unsafe { wokwi_chip_ll::pinInit(name.as_ptr(), mode) }
+}
+
+/// Whether the pin is high.
+pub fn pin_read(pin: PinId) -> bool {
+    // SAFETY: plain value call.
+    unsafe { wokwi_chip_ll::pinRead(pin) == HIGH }
+}
+
+/// Calls `pin_change` on both edges. Returns false if the pin already has a
+/// watch.
+pub fn pin_watch(pin: PinId, pin_change: PinChange) -> bool {
+    let config = wokwi_chip_ll::WatchConfig {
+        user_data: ptr::null(),
+        edge: wokwi_chip_ll::BOTH,
+        pin_change,
+    };
+    // SAFETY: the simulator copies the config during the call.
+    unsafe { wokwi_chip_ll::pinWatch(pin, &config) }
+}
+
+/// Only valid inside `chip_init`.
+pub fn spi_init(sck: PinId, mosi: PinId, miso: PinId, mode: u32, done: SpiDone) -> SPIDevId {
+    let config = wokwi_chip_ll::SPIConfig {
+        user_data: ptr::null(),
+        sck,
+        mosi,
+        miso,
+        mode,
+        done,
+    };
+    // SAFETY: the simulator copies the config during the call.
+    unsafe { wokwi_chip_ll::spiInit(&config) }
+}
+
+/// Starts an SPI transaction that receives up to `count` bytes into `buffer`.
+/// The `done` callback runs when the buffer is full or on `spi_stop`.
+///
+/// # Safety
+///
+/// `buffer` must be valid for writes of `count` bytes until the `done`
+/// callback, and no Rust reference to that memory may be used until then: the
+/// simulator writes into it between callbacks.
+pub unsafe fn spi_start(dev: SPIDevId, buffer: *mut u8, count: u32) {
+    // SAFETY: the caller keeps the buffer valid and untouched until `done`.
+    unsafe { wokwi_chip_ll::spiStart(dev, buffer.cast_const(), count) }
+}
+
+/// Ends the running transaction. The simulator calls `done` with the bytes
+/// received so far before this returns.
+pub fn spi_stop(dev: SPIDevId) {
+    // SAFETY: plain value call.
+    unsafe { wokwi_chip_ll::spiStop(dev) }
+}
+
+/// Returns the framebuffer with its width and height in pixels (`display` in
+/// the chip json). Only valid inside `chip_init`.
+pub fn framebuffer_init() -> (BufferId, u32, u32) {
+    let mut width = 0;
+    let mut height = 0;
+    // SAFETY: both pointers are valid for the call.
+    let buffer = unsafe { wokwi_chip_ll::framebufferInit(&mut width, &mut height) };
+    (buffer, width, height)
+}
+
+/// Copies `data` into the framebuffer at byte `offset`. RGBA, 4 bytes per
+/// pixel.
+pub fn buffer_write(buffer: BufferId, offset: u32, data: &[u8]) {
+    let len = u32::try_from(data.len()).expect("framebuffer writes are smaller than 4 GB");
+    // SAFETY: the simulator copies `len` bytes from `data` during the call.
+    unsafe { wokwi_chip_ll::bufferWrite(buffer, offset, data.as_ptr(), len) };
+}
+
+/// Only valid inside `chip_init`.
+pub fn timer_init(callback: TimerCallback) -> TimerId {
+    let config = wokwi_chip_ll::TimerConfig {
+        user_data: ptr::null(),
+        callback,
+    };
+    // SAFETY: the simulator copies the config during the call.
+    unsafe { wokwi_chip_ll::timerInit(&config) }
+}
+
+/// Fires the timer after `nanos` of simulated time. Restarts a running timer.
+pub fn timer_start_nanos(timer: TimerId, nanos: u64, repeat: bool) {
+    // SAFETY: plain value call.
+    unsafe { wokwi_chip_ll::timerStartNanos(timer, nanos as f64, repeat) }
+}
+
+pub fn timer_stop(timer: TimerId) {
+    // SAFETY: plain value call.
+    unsafe { wokwi_chip_ll::timerStop(timer) }
+}
+
+/// Simulated time in nanoseconds.
+pub fn sim_nanos() -> u64 {
+    // SAFETY: plain value call.
+    unsafe { wokwi_chip_ll::getSimNanos() as u64 }
+}

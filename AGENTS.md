@@ -18,6 +18,8 @@ ariadna/
 │   └── src/board/                    later
 ├── tools/mapgen/                     later
 ├── wokwi/                            wokwi.toml, diagram.json, mod.just (exists)
+│   ├── chips/api/                    ariadna-wokwi-api, safe Wokwi chip API, wasm32 only (exists)
+│   ├── chips/st7796/                 ariadna-chip-st7796, the display chip (exists)
 │   ├── chips/*, scenarios/, sdcard/  later
 ├── docs/specs/, docs/plans/          design and one plan per milestone
 ├── devbox.json, justfile, treefmt.toml, rustfmt.toml
@@ -29,7 +31,8 @@ Only `firmware` touches hardware.
 
 ## Toolchains
 
-- The root workspace uses stable Rust 1.100.0 (`rust-toolchain.toml`). It holds `crates/*`.
+- The root workspace uses stable Rust 1.100.0 (`rust-toolchain.toml`). It holds `crates/*` and `wokwi/chips/*`. The
+  chips also build for `wasm32-unknown-unknown`, with the linker flags in `.cargo/config.toml`.
 - `firmware/` is a separate workspace with its own `Cargo.lock`. It uses the Xtensa `esp` toolchain, target
   `xtensa-esp32s3-none-elf` and `build-std`.
 - Run `cargo` for firmware code in `firmware/`. The `esp` pin is in `firmware/rust-toolchain.toml`. From the root,
@@ -51,13 +54,15 @@ Run all commands from the repo root.
 | ------------------------ | -------------------------------------------------------------------------------------- |
 | `just init`              | Install the toolchains (`espup`, from devbox, installs the Xtensa one) and `wokwi-cli` |
 | `just fmt`               | Format everything with `treefmt`                                                       |
-| `just check`             | Format check, clippy, `cargo deny` and `just firmware::check`                          |
+| `just check`             | Format check, clippy (chips also for `wasm32`), `cargo deny`, `just firmware::check`   |
 | `just test`              | Host tests of the root workspace                                                       |
 | `just ui::bless`         | Update the reference images of the ui snapshot tests                                   |
 | `just firmware::build`   | Build the firmware                                                                     |
 | `just firmware::check`   | Clippy and `cargo deny` for the firmware                                               |
 | `just firmware::flash`   | Build, flash and run the firmware                                                      |
 | `just firmware::monitor` | Read the serial log                                                                    |
+| `just wokwi::chips`      | Build the custom chips to `wokwi/build`                                                |
+| `just wokwi::build`      | Build the custom chips and the firmware                                                |
 | `just wokwi::smoke`      | Boot the firmware in Wokwi. Token: `WOKWI_CLI_TOKEN`, else the bws `wokwi-cli-token`   |
 
 CI is `.github/workflows/ci.yaml`. Run `just fmt`, `just check` and `just test` before you commit.

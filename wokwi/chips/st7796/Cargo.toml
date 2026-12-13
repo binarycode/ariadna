@@ -12,3 +12,6 @@ crate-type = ["cdylib", "rlib"]
 
 [dependencies]
 embedded-graphics-core = "0.4.1"
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+ariadna-wokwi-api = { path = "../api" }

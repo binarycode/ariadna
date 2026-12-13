@@ -12,6 +12,7 @@ checksum = "320119579fcad9c21884f5c4861d16174d0e06250625266f50fe6898340abefa"
 name = "ariadna-chip-st7796"
 version = "0.1.0"
 dependencies = [
+ "ariadna-wokwi-api",
  "embedded-graphics-core",
 ]
 
@@ -26,6 +27,13 @@ dependencies = [
  "embedded-graphics",
  "png",
  "u8g2-fonts",
+]
+
+[[package]]
+name = "ariadna-wokwi-api"
+version = "0.1.0"
+dependencies = [
+ "wokwi_chip_ll",
 ]
 
 [[package]]
@@ -181,6 +189,12 @@ checksum = "48f7036cfa53b3b2773dc73f52c6f4aac7a88b7d302623a2e3548e4eaea9bb74"
 dependencies = [
  "embedded-graphics-core",
 ]
+
+[[package]]
+name = "wokwi_chip_ll"
+version = "0.2.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "cde2a41b38b18edc56a71a2d7a76ab5acd11f5677a39fa1a34b29fc4f6190fc9"
 
 [[package]]
 name = "zlib-rs"
