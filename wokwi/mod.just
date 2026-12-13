@@ -10,7 +10,15 @@ build: chips
     {{ quote(just_executable()) }} --justfile {{ quote(justfile()) }} firmware::build
 
 # Boot the firmware in Wokwi and wait for "boot ok". Token: WOKWI_CLI_TOKEN or bws
-smoke:
+smoke: (cli "--timeout" "30000" "--expect-text" "boot ok" "--fail-text" "boot failed")
+
+# Run a Wokwi scenario from wokwi/scenarios (spends Wokwi minutes)
+run SCENARIO: (cli "--timeout" "60000" "--scenario" ("scenarios/" + SCENARIO + ".yaml"))
+
+# Get the token (WOKWI_CLI_TOKEN, else bws), build, then run wokwi-cli with ARGS on wokwi/
+[positional-arguments]
+[private]
+cli +ARGS:
     #!/usr/bin/env bash
     set -euo pipefail
     if [ -z "${WOKWI_CLI_TOKEN:-}" ] && command -v bws >/dev/null; then
@@ -22,4 +30,5 @@ smoke:
         exit 1
     fi
     {{ quote(just_executable()) }} --justfile {{ quote(justfile()) }} wokwi::build
-    wokwi-cli --timeout 30000 --expect-text "boot ok" --fail-text "boot failed" {{ quote(source_directory()) }}
+    cd {{ quote(source_directory()) }}
+    wokwi-cli "$@" .

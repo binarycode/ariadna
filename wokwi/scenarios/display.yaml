@@ -1,0 +1,8 @@
+name: Display test screen
+version: 1
+author: Igor Sidorov
+steps:
+  - wait-serial: "display ok"
+  - take-screenshot:
+      part-id: "lcd"
+      compare-with: "../../crates/ui/tests/snapshots/display_test.png"
