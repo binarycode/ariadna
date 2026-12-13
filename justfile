@@ -1,4 +1,5 @@
-# mod firmware   (enabled in Task 3)
+mod firmware
+
 # mod wokwi      (enabled in Task 4)
 
 default:

@@ -1,0 +1,57 @@
+#![no_std]
+#![no_main]
+
+extern crate alloc;
+
+use embassy_executor::Spawner;
+use embassy_time::Duration;
+use embassy_time::Timer;
+use esp_backtrace as _;
+use esp_hal::clock::CpuClock;
+use esp_hal::psram::PsramConfig;
+use esp_hal::psram::PsramMode;
+use esp_hal::psram::PsramSize;
+use esp_hal::timer::timg::TimerGroup;
+
+esp_bootloader_esp_idf::esp_app_desc!();
+
+const MIN_FREE_HEAP: usize = 8_000_000;
+
+#[embassy_executor::task]
+async fn heartbeat() {
+    loop {
+        log::info!("alive");
+        Timer::after(Duration::from_secs(10)).await;
+    }
+}
+
+#[esp_hal::main]
+async fn main(spawner: Spawner) -> ! {
+    let peripherals = esp_hal::init(esp_hal::Config::default().with_cpu_clock(CpuClock::max()));
+    esp_log::init_usb!(peripherals);
+    log::info!("{}", ariadna_core::Banner {
+        version: env!("CARGO_PKG_VERSION")
+    });
+
+    esp_alloc::heap_allocator!(#[esp_hal::ram(reclaimed)] size: 65536);
+    esp_alloc::psram_allocator!(peripherals.PSRAM, esp_hal::psram, PsramConfig {
+        mode: PsramMode::OctalSpi,
+        size: PsramSize::Size(8 * 1024 * 1024),
+        ..Default::default()
+    });
+
+    let free = esp_alloc::HEAP.free();
+    log::info!("heap free: {free} bytes");
+    if free >= MIN_FREE_HEAP {
+        log::info!("boot ok");
+    } else {
+        log::error!("boot failed: PSRAM not available");
+    }
+
+    esp_rtos::start(TimerGroup::new(peripherals.TIMG0).timer0);
+    spawner.spawn(heartbeat().expect("spawn heartbeat"));
+
+    loop {
+        Timer::after(Duration::from_secs(60)).await;
+    }
+}
