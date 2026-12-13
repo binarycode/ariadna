@@ -1,6 +1,5 @@
 mod firmware
-
-# mod wokwi      (enabled in Task 4)
+mod wokwi
 
 default:
     @just --list --unsorted

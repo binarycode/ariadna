@@ -1,0 +1,5 @@
+[wokwi]
+version = 1
+gdbServerPort = 3333
+elf = "../firmware/target/xtensa-esp32s3-none-elf/release/ariadna-firmware"
+firmware = "../firmware/target/xtensa-esp32s3-none-elf/release/ariadna-firmware"
