@@ -171,7 +171,7 @@ Starting versions, as of 2026-12-12. Milestone M0 checks them and pins them.
 | Heap             | `esp-alloc` 0.12, with PSRAM added as heap                                                    |
 | Logging          | `log` + `esp-log`. Not `defmt`, because Wokwi shows `defmt` output raw                        |
 | Panic            | `esp-backtrace`, then restart                                                                 |
-| Display driver   | `mipidsi` 0.10 (`ST7796` model) or `lcd-async` 0.1.3, decided in M1 by DMA support            |
+| Display driver   | Our own async ST7796 driver in `firmware/src/board/` (decided in M1, see the M1 design)       |
 | Graphics         | `embedded-graphics` 0.8, `u8g2-fonts` 0.9                                                     |
 | SD card          | `embedded-sdmmc` 0.10 (FAT16 and FAT32, blocking)                                             |
 | Settings storage | `sequential-storage` 8 on a `FlashRegion` from `esp-bootloader-esp-idf` 0.7                   |
@@ -485,10 +485,10 @@ over Wi-Fi.
 
 ## 12. Open decisions
 
-| Decision             | Needed before | Notes                                                              |
-| -------------------- | ------------- | ------------------------------------------------------------------ |
-| Display driver crate | M1            | `mipidsi` or `lcd-async`, by DMA support from a PSRAM framebuffer. |
-| Battery-life target  | End of M5     | From the measurements.                                             |
+| Decision             | Needed before | Notes                                                                                           |
+| -------------------- | ------------- | ----------------------------------------------------------------------------------------------- |
+| Display driver crate | M1            | Decided 2026-12-13: our own driver. See `docs/specs/2026-12-13-m1-display-design.md` section 3. |
+| Battery-life target  | End of M5     | From the measurements.                                                                          |
 
 ## 13. Conventions
 
