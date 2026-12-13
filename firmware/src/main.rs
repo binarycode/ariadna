@@ -3,6 +3,8 @@
 
 extern crate alloc;
 
+mod logging;
+
 use embassy_executor::Spawner;
 use embassy_time::Duration;
 use embassy_time::Timer;
@@ -29,7 +31,7 @@ async fn heartbeat() {
 #[esp_hal::main]
 async fn main(spawner: Spawner) -> ! {
     let peripherals = esp_hal::init(esp_hal::Config::default().with_cpu_clock(CpuClock::max()));
-    esp_log::init_usb!(peripherals);
+    logging::init(peripherals.USB_DEVICE, peripherals.GPIO20, peripherals.GPIO19);
     log::info!("{}", ariadna_core::Banner {
         version: env!("CARGO_PKG_VERSION")
     });

@@ -37,6 +37,7 @@ dependencies = [
  "ariadna-core",
  "embassy-executor",
  "embassy-time",
+ "embedded-io 0.7.1",
  "esp-alloc",
  "esp-backtrace",
  "esp-bootloader-esp-idf",
@@ -44,6 +45,7 @@ dependencies = [
  "esp-log",
  "esp-rtos",
  "log",
+ "static_cell",
 ]
 
 [[package]]

@@ -28,6 +28,8 @@ esp-backtrace = { version = "0.21.0", features = [
 embassy-executor = { version = "0.10.0", features = ["log"] }
 embassy-time = { version = "0.5.2", features = ["log"] }
 log = "0.4"
+embedded-io = "0.7"
+static_cell = "2.1"
 
 [profile.dev]
 opt-level = "s"

@@ -427,8 +427,9 @@ while recording, and the clock.
   the Linux computer, builds there, and the simulator boots the firmware to `boot ok`. The login shell on the Linux
   computer is fish, so the Mac needs `"remote.SSH.remotePlatform": {"<host>": "linux"}`. Without it, Remote-SSH
   sends its bash setup script to fish and times out.
-- The firmware logs lines that end with `\n` only. `diagram.json` sets `serialMonitor.convertEol`, so the Wokwi
-  serial monitor shows them correctly.
+- `esp-log` ends each line with `\n` only, and the Wokwi terminal in VS Code then shows the lines as a staircase.
+  `serialMonitor.convertEol` in `diagram.json` does not help there, so the firmware's log writer
+  (`firmware/src/logging.rs`) sends `\r\n` instead.
 - devbox works on both machines. The existing x86_64 Linux fixes for the prebuilt `espup` binaries stay.
 
 ### 9.3 Commands

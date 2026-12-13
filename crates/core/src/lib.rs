@@ -1,5 +1,7 @@
 #![cfg_attr(not(test), no_std)]
 
+pub mod crlf;
+
 use core::fmt;
 
 pub struct Banner<'a> {
