@@ -18,6 +18,12 @@ allow = [
 ]
 confidence-threshold = 0.8
 
+# The crate ships a LICENSE file that points to the MIT and Apache-2.0 files
+[[licenses.clarify]]
+crate = "u8g2-fonts"
+expression = "MIT OR Apache-2.0"
+license-files = [{ path = "LICENSE", hash = 0xdce28c5d }]
+
 [bans]
 multiple-versions = "warn"
 

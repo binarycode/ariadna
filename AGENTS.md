@@ -13,7 +13,7 @@ ariadna/
 ├── crates/
 │   ├── core/                         ariadna-core, no_std (exists)
 │   ├── map/                          later
-│   └── ui/                           later
+│   └── ui/                           ariadna-ui, no_std (exists)
 ├── firmware/                         separate workspace, esp toolchain (exists)
 │   └── src/board/                    later
 ├── tools/mapgen/                     later
@@ -53,6 +53,7 @@ Run all commands from the repo root.
 | `just fmt`               | Format everything with `treefmt`                                                       |
 | `just check`             | Format check, clippy, `cargo deny` and `just firmware::check`                          |
 | `just test`              | Host tests of the root workspace                                                       |
+| `just ui::bless`         | Update the reference images of the ui snapshot tests                                   |
 | `just firmware::build`   | Build the firmware                                                                     |
 | `just firmware::check`   | Clippy and `cargo deny` for the firmware                                               |
 | `just firmware::flash`   | Build, flash and run the firmware                                                      |

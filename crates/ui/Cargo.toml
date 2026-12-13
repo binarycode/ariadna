@@ -9,3 +9,7 @@ repository.workspace = true
 
 [dependencies]
 embedded-graphics = "0.8.2"
+u8g2-fonts = "0.9.1"
+
+[dev-dependencies]
+png = "0.18"

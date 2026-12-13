@@ -320,7 +320,7 @@ Every map shows "© OpenStreetMap contributors": on the About screen, and in sma
 ### 7.1 Screens
 
 A status bar is on top of every screen: battery level or charging state, GNSS fix state and satellite count, a dot
-while recording, and the clock.
+while recording, and the clock. Its look is in the M1 design, section 4.5.
 
 | Screen   | Contents                                                                                                                                                                              |
 | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

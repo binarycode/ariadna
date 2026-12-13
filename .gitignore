@@ -17,3 +17,6 @@ Thumbs.db
 /target/
 
 /firmware/target/
+
+# Snapshot test output of a failed comparison
+*.actual.png

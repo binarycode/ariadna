@@ -1,5 +1,7 @@
 # Firmware for the board (Xtensa toolchain, in firmware/)
 mod firmware
+# Screens and widgets (host tests)
+mod ui 'crates/ui/mod.just'
 # Simulation in Wokwi (spends minutes of the Wokwi plan)
 mod wokwi
 
