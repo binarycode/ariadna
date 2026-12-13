@@ -14,7 +14,8 @@ pub const fn buffer_len(width: u16, height: u16) -> usize {
     width as usize * height as usize * BYTES_PER_PIXEL
 }
 
-#[derive(Debug, PartialEq)]
+#[derive(Debug)]
+#[derive(PartialEq)]
 pub enum Error {
     WrongLength { expected: usize, actual: usize },
 }

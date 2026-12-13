@@ -31,7 +31,10 @@ const MADCTL_MY: u8 = 1 << 7;
 const COLMOD_RGB565: u8 = 0x55;
 
 /// The flags that change the shown colour or position of every pixel.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Debug)]
+#[derive(Clone)]
+#[derive(Copy)]
+#[derive(Eq, PartialEq)]
 struct Flags {
     asleep: bool,
     display_on: bool,

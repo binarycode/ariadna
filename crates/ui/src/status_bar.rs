@@ -34,27 +34,39 @@ impl<E> From<u8g2_fonts::Error<E>> for DrawError<E> {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Debug)]
+#[derive(Clone)]
+#[derive(Copy)]
+#[derive(PartialEq)]
 pub enum Fix {
     None,
     TwoD,
     ThreeD,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Debug)]
+#[derive(Clone)]
+#[derive(Copy)]
+#[derive(PartialEq)]
 pub struct Clock {
     pub hours: u8,
     pub minutes: u8,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Debug)]
+#[derive(Clone)]
+#[derive(Copy)]
+#[derive(PartialEq)]
 pub enum Battery {
     Unknown,
     Charging,
     Level(u8),
 }
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Debug)]
+#[derive(Clone)]
+#[derive(Copy)]
+#[derive(PartialEq)]
 pub struct StatusBar {
     pub fix: Fix,
     pub satellites: u8,
@@ -64,7 +76,10 @@ pub struct StatusBar {
 }
 
 /// The bounding rectangles of the three groups of the bar.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Debug)]
+#[derive(Clone)]
+#[derive(Copy)]
+#[derive(PartialEq)]
 pub struct StatusBarLayout {
     pub left: Rectangle,
     pub middle: Rectangle,
