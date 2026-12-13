@@ -1,6 +1,6 @@
 # M1 Display design
 
-Status: draft for review. Date: 2026-12-13. Branch: `feature/v2`.
+Status: accepted 2026-12-13. Date: 2026-12-13. Branch: `feature/v2`.
 
 This document is the design for milestone M1 of the [Ariadna v1 design](2026-12-12-ariadna-v1-design.md) (called "the
 main spec" below). The main spec gives M1 one line: "ST7796 driver with a PSRAM framebuffer and DMA, backlight
