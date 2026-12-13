@@ -1,21 +1,12 @@
 [workspace]
-members = ["chips/gnss-emulator", "firmware/ariadna", "firmware/poc"]
+members  = ["crates/core"]
+exclude  = ["firmware"]
 resolver = "3"
 
 [workspace.package]
-version = "0.1.0"
-edition = "2024"
-license = "MIT"
-authors = ["Igor Sidorov"]
-repository = "https://github.com/binarycode/ariadna"
-description = "Simple navigation gadget"
-readme = "README.md"
-
-[workspace.dependencies]
-mockall = "0.14"
-
-[profile.release]
-lto = true
-
-[profile.release.package.gnss-emulator]
-opt-level = "s"
+version      = "0.1.0"
+edition      = "2024"
+rust-version = "1.100"
+license      = "MIT"
+authors      = ["Igor Sidorov"]
+repository   = "https://github.com/binarycode/ariadna"
