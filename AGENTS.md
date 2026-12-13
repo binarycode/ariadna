@@ -1,71 +1,71 @@
 # Ariadna
 
-Simple GNSS navigation device based on ESP32-S3.
+Ariadna is a handheld GPS navigator for hiking. The firmware is Rust on esp-hal and Embassy, and it runs on a LilyGO
+T-Display S3 Pro. The design is in [`docs/specs/2026-12-12-ariadna-v1-design.md`](docs/specs/2026-12-12-ariadna-v1-design.md).
 
-## Project Structure
+## Layout
 
-- `firmware/ariadna/` - Main ESP32-S3 firmware (Xtensa target)
-- `chips/gnss-emulator/` - GNSS emulator (WebAssembly target)
+Parts marked "later" do not exist yet. Do not create them unless the plan of the current milestone says so.
+
+```
+ariadna/
+├── Cargo.toml, rust-toolchain.toml   root workspace, stable Rust 1.100.0
+├── crates/
+│   ├── core/                         ariadna-core, no_std (exists)
+│   ├── map/                          later
+│   └── ui/                           later
+├── firmware/                         separate workspace, esp toolchain (exists)
+│   └── src/board/                    later
+├── tools/mapgen/                     later
+├── wokwi/                            wokwi.toml, diagram.json, mod.just (exists)
+│   ├── chips/*, scenarios/, sdcard/  later
+├── docs/specs/, docs/plans/          design and one plan per milestone
+├── devbox.json, justfile, treefmt.toml, rustfmt.toml
+└── .github/workflows/ci.yaml
+```
+
+Dependencies point down only: `firmware` → `ui` → `map` → `core`. `core` has no graphics and no hardware dependencies.
+Only `firmware` touches hardware.
+
+## Toolchains
+
+- The root workspace uses stable Rust 1.100.0 (`rust-toolchain.toml`). It holds `crates/*`.
+- `firmware/` is a separate workspace with its own `Cargo.lock`. It uses the Xtensa `esp` toolchain, target
+  `xtensa-esp32s3-none-elf` and `build-std`.
+- Run `cargo` for firmware code in `firmware/`. The `esp` pin is in `firmware/rust-toolchain.toml`. From the root,
+  cargo picks stable 1.100.0 and fails. The `firmware::*` recipes `cd` there themselves.
+- `rustfmt.toml` uses nightly options. Format with `just fmt` (treefmt with `rustfmt +nightly-2026-12-01`). Do not
+  run `cargo fmt`.
+- devbox provides every tool. `RUSTUP_HOME` and `CARGO_HOME` point into `.devbox/`, so nothing global is used. Run
+  recipes with `devbox run -- just ...` or inside `devbox shell`.
 
 ## Commands
 
-### firmware/ariadna
+Run all commands from the repo root.
 
-```bash
-just firmware::ariadna::check            # Check compilation
-just firmware::ariadna::test [TEST_NAME] # Run all tests, or specific test/pattern
-```
+| Command                  | Action                                                                          |
+| ------------------------ | ------------------------------------------------------------------------------- |
+| `just init`              | Install the toolchains, `espup` and `wokwi-cli`                                 |
+| `just fmt`               | Format everything with `treefmt`                                                |
+| `just check`             | Format check, clippy, `cargo deny` and `just firmware::check`                   |
+| `just test`              | Host tests of the root workspace                                                |
+| `just firmware::build`   | Build the firmware                                                              |
+| `just firmware::check`   | Clippy and `cargo deny` for the firmware                                        |
+| `just firmware::flash`   | Build, flash and run the firmware                                               |
+| `just firmware::monitor` | Read the serial log                                                             |
+| `just wokwi::smoke`      | Boot the firmware in Wokwi. Needs `WOKWI_CLI_TOKEN` from wokwi.com/dashboard/ci |
 
-### chips/gnss-emulator
+CI is `.github/workflows/ci.yaml`. Run `just fmt`, `just check` and `just test` before you commit.
 
-```bash
-just chips::gnss-emulator::check            # Check compilation
-just chips::gnss-emulator::test [TEST_NAME] # Run all tests, or specific test/pattern
-```
+## Conventions
 
-## Code Conventions
+- One derive attribute on each line.
+- Unit tests go in the same file (`#[cfg(test)] mod tests`). Integration and snapshot tests go in `tests/`.
+- Hardware traits live in the crate that uses them. Fakes for tests live next to the tests.
+- No `unwrap` or `expect` in firmware code after start-up. Start-up code uses `expect` with a message.
+- Each crate has its own error enum.
+- Commit messages use a prefix (`feature:`, `fix:`, `chore:`, `docs:`) and a single summary line.
 
-### Service Architecture
+## Plans
 
-Each service is a folder named `*_service/` containing:
-
-- `mod.rs` - re-exports everything with `pub use *;`
-- `interface.rs` - trait extending `shaku::Interface`
-- `service.rs` - implementation with `#[derive(Component)]`
-- `error.rs` - error enum using `thiserror`
-- `mock_service.rs` - mockall mock for testing (conditionally compiled with `#[cfg(test)]`)
-
-### Naming
-
-- Main struct: `Service` (not `FooService`)
-- Trait: `Interface`
-- Error: `Error`
-- Local crate dependencies: use full path (e.g., `crate::gnss::uart_service::Interface`)
-- External crate dependencies: use full path when it prevents confusion (e.g., local `Error` vs external `Error`)
-
-### Derives
-
-Each derive on its own line:
-
-```rust
-#[derive(Debug)]
-#[derive(thiserror::Error)]
-pub enum Error { ... }
-```
-
-### Platform-Specific Code
-
-Use conditional compilation for ESP32-specific code:
-
-```rust
-#[cfg(target_arch = "xtensa")]
-mod service;
-#[cfg(not(target_arch = "xtensa"))]
-mod no_op_service;
-```
-
-### Testing
-
-- Tests in same file as implementation
-- Create `TestModule` using `shaku::module!` macro
-- Use `MockService` with `with_component_override` for dependency injection
+Plans are in `docs/plans/`, one for each milestone. Run the plan of the current milestone.
