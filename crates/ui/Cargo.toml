@@ -1,0 +1,11 @@
+[package]
+name = "ariadna-ui"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+
+[dependencies]
+embedded-graphics = "0.8.2"
