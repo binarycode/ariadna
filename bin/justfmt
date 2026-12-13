@@ -1,5 +1,7 @@
-#!/bin/bash
+#!/usr/bin/env bash
 
 set -Eeuo pipefail
 
-just --unstable --fmt --justfile "$1"
+for file in "$@"; do
+  just --unstable --fmt --justfile "$file"
+done

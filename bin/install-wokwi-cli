@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+
+set -Eeuo pipefail
+
+version="0.29.1"
+dest="${DEVBOX_WD:-$PWD}/.devbox/bin/wokwi-cli"
+
+if [ -x "$dest" ] && [ "$("$dest" --version 2>/dev/null | head -n1 | grep -o '[0-9][0-9.]*' | head -n1)" = "$version" ]; then
+  exit 0
+fi
+
+case "$(uname -s) $(uname -m)" in
+"Linux x86_64") asset="wokwi-cli-linuxstatic-x64" ;;
+"Darwin arm64") asset="wokwi-cli-macos-arm64" ;;
+*)
+  echo "unsupported platform: $(uname -s) $(uname -m)" >&2
+  exit 1
+  ;;
+esac
+
+mkdir -p "$(dirname "$dest")"
+curl -fsSL "https://github.com/wokwi/wokwi-cli/releases/download/v${version}/${asset}" -o "$dest"
+chmod +x "$dest"
