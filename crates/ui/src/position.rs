@@ -434,6 +434,7 @@ mod tests {
                 satellites_used: Some(32),
                 satellites_in_view: Some(64),
             }),
+            ..Snapshot::START
         }
     }
 
@@ -444,6 +445,7 @@ mod tests {
                 fix: GnssFix::ThreeD,
                 ..update
             }),
+            ..Snapshot::START
         }
     }
 
@@ -657,6 +659,7 @@ mod tests {
                 accuracy_m: Some(6.0),
                 ..GnssUpdate::EMPTY
             }),
+            ..Snapshot::START
         };
         let screen = Screen::from_snapshot(&snapshot);
         let lines = [String::from("--.-----°"), String::from("--.-----°")];
@@ -682,6 +685,7 @@ mod tests {
         let snapshot = Snapshot {
             gnss: GnssState::Waiting,
             last: None,
+            ..Snapshot::START
         };
         let screen = Screen::from_snapshot(&snapshot);
         let lines = [String::from("--.-----°"), String::from("--.-----°")];
@@ -701,6 +705,7 @@ mod tests {
         let waiting = Snapshot {
             gnss: GnssState::Waiting,
             last: None,
+            ..Snapshot::START
         };
         assert_eq!(shown_time(&waiting), None);
     }

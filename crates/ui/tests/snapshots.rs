@@ -199,6 +199,7 @@ fn position_ride() {
     check_position("position_ride", Snapshot {
         gnss: GnssState::Receiving,
         last: Some(ride_update()),
+        ..Snapshot::START
     });
 }
 
@@ -214,6 +215,7 @@ fn position_no_fix() {
             satellites_in_view: Some(7),
             ..GnssUpdate::EMPTY
         }),
+        ..Snapshot::START
     });
 }
 
@@ -222,6 +224,7 @@ fn position_no_data() {
     check_position("position_no_data", Snapshot {
         gnss: GnssState::Silent,
         last: Some(ride_update()),
+        ..Snapshot::START
     });
 }
 
@@ -246,5 +249,6 @@ fn position_widest() {
             satellites_used: Some(32),
             satellites_in_view: Some(64),
         }),
+        ..Snapshot::START
     });
 }

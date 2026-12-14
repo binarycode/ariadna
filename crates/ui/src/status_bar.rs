@@ -334,7 +334,13 @@ mod tests {
     #[test]
     fn status_bar_follows_the_snapshot() {
         let time = TimeOfDay::new(12, 34, 56);
-        let bar = |gnss, last| StatusBar::from_snapshot(&Snapshot { gnss, last });
+        let bar = |gnss, last| {
+            StatusBar::from_snapshot(&Snapshot {
+                gnss,
+                last,
+                ..Snapshot::START
+            })
+        };
 
         let silent = bar(GnssState::Silent, Some(update(GnssFix::ThreeD, time)));
         assert_eq!((silent.fix, silent.clock), (Fix::NoGnss, None));

@@ -9,6 +9,7 @@ mod logging;
 
 use ariadna_core::app::App;
 use ariadna_core::app::Event;
+use ariadna_core::settings::Settings;
 use ariadna_ui::Framebuffer;
 use ariadna_ui::SCREEN_HEIGHT;
 use ariadna_ui::SCREEN_WIDTH;
@@ -134,7 +135,7 @@ async fn main(spawner: Spawner) -> ! {
     log::info!("display ok");
     Timer::after(DISPLAY_TEST_HOLD).await;
 
-    let mut app = App::new(gnss::now());
+    let mut app = App::new(Settings::DEFAULT, gnss::now());
     let mut ticker = Ticker::every(TICK_PERIOD);
     let mut renders: u32 = 0;
     let mut render = true;
