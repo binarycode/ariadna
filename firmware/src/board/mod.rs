@@ -3,6 +3,7 @@
 pub mod backlight;
 pub mod gnss;
 pub mod st7796;
+pub mod sy6970;
 
 use core::alloc::Layout;
 use core::ptr::NonNull;
@@ -14,6 +15,7 @@ pub use backlight::Backlight;
 use esp_alloc::MemoryCapability;
 pub use gnss::GnssUart;
 pub use st7796::St7796;
+pub use sy6970::Sy6970;
 
 /// The alignment of the framebuffer: one PSRAM cache line and DMA block.
 const FRAMEBUFFER_ALIGN: usize = 64;

@@ -19,6 +19,7 @@ use ariadna_ui::shown_time;
 use board::Backlight;
 use board::GnssUart;
 use board::St7796;
+use board::Sy6970;
 use board::st7796::SPI_FREQUENCY_MHZ;
 use embassy_executor::Spawner;
 use embassy_futures::select::Either;
@@ -32,6 +33,8 @@ use esp_hal::clock::CpuClock;
 use esp_hal::gpio::Level;
 use esp_hal::gpio::Output;
 use esp_hal::gpio::OutputConfig;
+use esp_hal::i2c::master::Config as I2cConfig;
+use esp_hal::i2c::master::I2c;
 use esp_hal::interrupt::Priority;
 use esp_hal::psram::Psram;
 use esp_hal::psram::PsramConfig;
@@ -75,6 +78,25 @@ async fn main(spawner: Spawner) -> ! {
     log::info!("{}", ariadna_core::Banner {
         version: env!("CARGO_PKG_VERSION")
     });
+
+    // The charger runs at its default current, with its watchdog on, until
+    // this step (design 4.9), so it comes first.
+    let i2c = I2c::new(
+        peripherals.I2C0,
+        I2cConfig::default().with_frequency(Rate::from_khz(100)),
+    )
+    .expect("I2C0 configuration")
+    .with_sda(peripherals.GPIO5)
+    .with_scl(peripherals.GPIO6);
+    match Sy6970::new(i2c).set_up() {
+        Ok(set_up) => log::info!(
+            "battery: charger set up (REG14 {:#04x}, {} mA, watchdog {})",
+            set_up.chip,
+            set_up.charge_current_ma,
+            if set_up.watchdog_off { "off" } else { "on" }
+        ),
+        Err(error) => log::warn!("battery: no charger: {error}"),
+    }
 
     // The reclaimed region on esp32s3 with esp-bootloader-esp-idf 0.7 is 65552
     // bytes, so 65536 fits; the plan's 73744 overflows.
