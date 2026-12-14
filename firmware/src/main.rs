@@ -4,28 +4,38 @@
 extern crate alloc;
 
 mod board;
+mod buttons;
+mod clock;
 mod gnss;
 mod logging;
 mod settings;
 
 use ariadna_core::app::App;
+use ariadna_core::app::Effects;
 use ariadna_core::app::Event;
+use ariadna_core::app::Menu;
+use ariadna_core::app::Screen;
+use ariadna_core::app::ScreenPower;
+use ariadna_core::app::Snapshot;
+use ariadna_core::buttons::ButtonEvent;
+use ariadna_core::settings::SettingKey;
+use ariadna_core::time::Instant;
 use ariadna_ui::Framebuffer;
 use ariadna_ui::SCREEN_HEIGHT;
 use ariadna_ui::SCREEN_WIDTH;
 use ariadna_ui::draw_display_test;
-use ariadna_ui::draw_position;
+use ariadna_ui::draw_screen;
 use ariadna_ui::shown_time;
 use board::Backlight;
+use board::Buttons;
 use board::GnssUart;
 use board::St7796;
 use board::Sy6970;
 use board::st7796::SPI_FREQUENCY_MHZ;
 use embassy_executor::Spawner;
-use embassy_futures::select::Either;
-use embassy_futures::select::select;
+use embassy_futures::select::Either4;
+use embassy_futures::select::select4;
 use embassy_time::Duration;
-use embassy_time::Instant;
 use embassy_time::Ticker;
 use embassy_time::Timer;
 use esp_backtrace as _;
@@ -57,11 +67,11 @@ const DISPLAY_TEST_HOLD: Duration = Duration::from_secs(2);
 const TICK_PERIOD: Duration = Duration::from_secs(1);
 const FRAMES_PER_LOG: u32 = 10;
 
-/// The executor of the GNSS task: software interrupt 2 at priority 2, above
-/// the main task. esp-hal keeps software interrupts 0 and 1 for its
-/// inter-processor calls, and esp-rtos switches tasks on the CPU's own
+/// The executor of the GNSS and buttons tasks: software interrupt 2 at
+/// priority 2, above the main task. esp-hal keeps software interrupts 0 and 1
+/// for its inter-processor calls, and esp-rtos switches tasks on the CPU's own
 /// software interrupt.
-static GNSS_EXECUTOR: StaticCell<InterruptExecutor<2>> = StaticCell::new();
+static HIGH_EXECUTOR: StaticCell<InterruptExecutor<2>> = StaticCell::new();
 
 #[embassy_executor::task]
 async fn heartbeat() {
@@ -125,7 +135,7 @@ async fn main(spawner: Spawner) -> ! {
 
     // Before the GNSS task starts: an erase stops the code that runs from
     // flash, the GNSS UART interrupt included (design 4.6).
-    let (_store, settings) = settings::load(peripherals.FLASH).await;
+    let (mut store, settings) = settings::load(peripherals.FLASH).await;
 
     let spi = Spi::new(
         peripherals.SPI2,
@@ -156,45 +166,181 @@ async fn main(spawner: Spawner) -> ! {
     Timer::after(DISPLAY_TEST_HOLD).await;
 
     let gnss_uart = GnssUart::new(peripherals.UART1, peripherals.GPIO43, peripherals.GPIO44);
-    GNSS_EXECUTOR
+    let buttons = Buttons::new(peripherals.GPIO12, peripherals.GPIO16, peripherals.GPIO0);
+    let high = HIGH_EXECUTOR
         .init(InterruptExecutor::new(peripherals.FROM_CPU_INTR2))
-        .start(Priority::Priority2)
-        .spawn(gnss::run(gnss_uart).expect("spawn gnss"));
+        .start(Priority::Priority2);
+    high.spawn(gnss::run(gnss_uart).expect("spawn gnss"));
+    high.spawn(buttons::run(buttons).expect("spawn buttons"));
 
-    let mut app = App::new(settings, gnss::now());
+    let mut app = App::new(settings, clock::now());
+    let mut panel = Panel {
+        display,
+        backlight,
+        frame,
+        on: true,
+        renders: 0,
+        shown: None,
+    };
+    panel.render(&app.snapshot()).await;
     let mut ticker = Ticker::every(TICK_PERIOD);
-    let mut renders: u32 = 0;
-    let mut render = true;
     loop {
-        if render {
-            let start = Instant::now();
-            let snapshot = app.snapshot();
-            match draw_position(&mut frame, &snapshot) {
-                Ok(()) => match display.flush(&frame).await {
-                    Ok(()) => {
-                        renders = renders.wrapping_add(1);
-                        if renders.is_multiple_of(FRAMES_PER_LOG) {
-                            log::info!("frame {} ms", start.elapsed().as_millis());
-                        }
-                        match shown_time(&snapshot) {
-                            Some(time) => log::info!(
-                                "position {:02}:{:02}:{:02}",
-                                time.hours(),
-                                time.minutes(),
-                                time.seconds()
-                            ),
-                            None => log::info!("position --:--:--"),
-                        }
-                    }
-                    Err(error) => log::error!("display flush failed: {error}"),
-                },
-                Err(error) => log::error!("position screen failed: {error:?}"),
+        let deadline = app.deadline().unwrap_or(Instant::from_millis(u64::MAX));
+        // The edges before the tick and the deadline: a tick decides the
+        // presses up to now, so the edges that came by then go in first.
+        let event = match select4(
+            gnss::UPDATES.receive(),
+            buttons::EDGES.receive(),
+            ticker.next(),
+            clock::at(deadline),
+        )
+        .await
+        {
+            Either4::First(update) => Event::Gnss(update),
+            Either4::Second(edge) => Event::Button(edge),
+            Either4::Third(()) | Either4::Fourth(()) => Event::Tick,
+        };
+        let effects = app.handle(event, clock::now());
+        apply(effects, &app, &mut panel, store.as_mut()).await;
+    }
+}
+
+/// Carries out what `handle` asked for, in this order: the log of the press,
+/// the screen power, the render, the save.
+async fn apply(effects: Effects, app: &App, panel: &mut Panel, store: Option<&mut settings::Store>) {
+    match effects.press {
+        Some(ButtonEvent::Short(button)) => log::info!("button {} short", button.name()),
+        Some(ButtonEvent::Long(button)) => log::info!("button {} long", button.name()),
+        Some(ButtonEvent::Down(_)) | None => {}
+    }
+    let rendered = match effects.screen {
+        Some(ScreenPower::Off) => {
+            panel.screen_off().await;
+            false
+        }
+        Some(ScreenPower::On { level }) if !panel.on => {
+            panel.screen_on(&app.snapshot(), level).await;
+            true
+        }
+        Some(ScreenPower::On { level }) => {
+            panel.backlight.set_level(level);
+            false
+        }
+        None => false,
+    };
+    if effects.render && panel.on && !rendered {
+        panel.render(&app.snapshot()).await;
+    }
+    if effects.save_settings
+        && let Some(store) = store
+    {
+        store.save(&app.settings()).await;
+    }
+}
+
+/// The display, its backlight and the frame.
+struct Panel {
+    display: St7796,
+    backlight: Backlight,
+    frame: Framebuffer<'static>,
+    /// Whether the display is awake and lit.
+    on: bool,
+    renders: u32,
+    /// The view of the last frame sent, for the log.
+    shown: Option<View>,
+}
+
+impl Panel {
+    /// The backlight off first, so that the sleep does not show.
+    async fn screen_off(&mut self) {
+        self.backlight.off().await;
+        if let Err(error) = self.display.sleep().await {
+            log::error!("display sleep failed: {error}");
+        }
+        self.on = false;
+        log::info!("screen off");
+    }
+
+    /// The render before the light, so that the old frame does not show.
+    async fn screen_on(&mut self, snapshot: &Snapshot, level: u8) {
+        if let Err(error) = self.display.wake().await {
+            log::error!("display wake failed: {error}");
+        }
+        self.render(snapshot).await;
+        self.backlight.set_level(level);
+        self.on = true;
+        log::info!("screen on");
+    }
+
+    /// Draws the snapshot, sends the frame and logs what it shows. Runs to
+    /// the end: never inside a `select`.
+    async fn render(&mut self, snapshot: &Snapshot) {
+        let start = embassy_time::Instant::now();
+        if let Err(error) = draw_screen(&mut self.frame, snapshot, env!("CARGO_PKG_VERSION")) {
+            log::error!("screen draw failed: {error:?}");
+            return;
+        }
+        if let Err(error) = self.display.flush(&self.frame).await {
+            log::error!("display flush failed: {error}");
+            return;
+        }
+        self.renders = self.renders.wrapping_add(1);
+        if self.renders.is_multiple_of(FRAMES_PER_LOG) {
+            log::info!("frame {} ms", start.elapsed().as_millis());
+        }
+        let view = View::of(snapshot);
+        if self.shown != Some(view) {
+            self.shown = Some(view);
+            log::info!("{view}");
+        }
+        if view == View::Screen(Screen::Position) {
+            match shown_time(snapshot) {
+                Some(time) => log::info!(
+                    "position {:02}:{:02}:{:02}",
+                    time.hours(),
+                    time.minutes(),
+                    time.seconds()
+                ),
+                None => log::info!("position --:--:--"),
             }
         }
-        let event = match select(gnss::UPDATES.receive(), ticker.next()).await {
-            Either::First(update) => Event::Gnss(update),
-            Either::Second(()) => Event::Tick,
-        };
-        render = app.handle(event, gnss::now()).render;
+    }
+}
+
+/// What a frame shows, for the `screen` and `menu` lines of the log.
+#[derive(Clone)]
+#[derive(Copy)]
+#[derive(PartialEq)]
+enum View {
+    /// Map, Position, Trip or Navigate.
+    Screen(Screen),
+    /// The Settings list with this row highlighted.
+    Settings(usize),
+    /// The value menu of the key with this choice highlighted.
+    Values(SettingKey, usize),
+    About,
+}
+
+impl View {
+    fn of(snapshot: &Snapshot) -> View {
+        match snapshot.menu {
+            Some(Menu::Values { key, highlight }) => View::Values(key, highlight),
+            Some(Menu::About) => View::About,
+            None => match snapshot.screen {
+                Screen::Settings => View::Settings(snapshot.settings_row),
+                screen => View::Screen(screen),
+            },
+        }
+    }
+}
+
+impl core::fmt::Display for View {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        match self {
+            View::Screen(screen) => write!(f, "screen {}", screen.name()),
+            View::Settings(row) => write!(f, "screen settings row {row}"),
+            View::Values(key, highlight) => write!(f, "menu {} {highlight}", key.name()),
+            View::About => write!(f, "menu about"),
+        }
     }
 }

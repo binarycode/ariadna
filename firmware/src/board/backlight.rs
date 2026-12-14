@@ -36,11 +36,13 @@ impl Backlight {
         }
     }
 
-    #[expect(dead_code, reason = "M1 tested it at start-up; M5 (power save) uses it")]
+    /// Turns the backlight off: the pin low for longer than the off time.
     pub async fn off(&mut self) {
         self.pin.set_low();
-        Timer::after_millis(OFF_MS).await;
+        // Before the wait, so that a dropped future cannot leave the old
+        // level here (design 4.16).
         self.level = 0;
+        Timer::after_millis(OFF_MS).await;
     }
 
     /// Sets the level, clamped to 1 to 16.

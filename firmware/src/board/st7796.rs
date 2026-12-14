@@ -152,7 +152,7 @@ impl St7796 {
         self.command(RAMWR, frame.as_bytes()).await
     }
 
-    #[expect(dead_code, reason = "M1 tested it at start-up; M5 (power save) uses it")]
+    /// Display off, then sleep in.
     pub async fn sleep(&mut self) -> Result<(), Error> {
         self.command(DISPOFF, &[]).await?;
         self.command(SLPIN, &[]).await?;
@@ -160,7 +160,7 @@ impl St7796 {
         Ok(())
     }
 
-    #[expect(dead_code, reason = "M1 tested it at start-up; M5 (power save) uses it")]
+    /// Sleep out, then display on. The RAM keeps the last frame.
     pub async fn wake(&mut self) -> Result<(), Error> {
         self.command(SLPOUT, &[]).await?;
         Timer::after_millis(SLEEP_WAIT_MS).await;
@@ -171,18 +171,31 @@ impl St7796 {
     /// the data with DC high. The data must be in RAM (internal or PSRAM),
     /// because the DMA cannot read flash.
     async fn command(&mut self, command: u8, data: &[u8]) -> Result<(), Error> {
-        self.cs.set_low();
-        let result = self.write_command(command, data).await;
-        self.cs.set_high();
-        result
-    }
-
-    async fn write_command(&mut self, command: u8, data: &[u8]) -> Result<(), Error> {
+        let _selected = Selected::new(&mut self.cs);
         self.dc.set_low();
         self.spi.write_async(&[command]).await?;
         self.dc.set_high();
         self.spi.write_async(data).await?;
         Ok(())
+    }
+}
+
+/// CS low while it lives. It sets CS high when dropped, also when a future
+/// that sends is dropped before its end (design 4.16).
+struct Selected<'a> {
+    cs: &'a mut Output<'static>,
+}
+
+impl<'a> Selected<'a> {
+    fn new(cs: &'a mut Output<'static>) -> Selected<'a> {
+        cs.set_low();
+        Selected { cs }
+    }
+}
+
+impl Drop for Selected<'_> {
+    fn drop(&mut self) {
+        self.cs.set_high();
     }
 }
 

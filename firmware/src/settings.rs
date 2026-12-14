@@ -155,7 +155,6 @@ impl Store {
     /// Writes the settings whose stored value differs from what the flash
     /// holds. A failure keeps the old record of that key, so the next save
     /// tries again.
-    #[expect(dead_code, reason = "the main loop of plan Task 10 saves")]
     pub async fn save(&mut self, settings: &Settings) {
         let mut wrote = false;
         for (key, stored) in SettingKey::ALL.into_iter().zip(&mut self.stored) {

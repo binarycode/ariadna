@@ -13,11 +13,12 @@ use embassy_futures::select::select;
 use embassy_sync::blocking_mutex::raw::CriticalSectionRawMutex;
 use embassy_sync::channel::Channel;
 use embassy_sync::channel::TrySendError;
-use embassy_time::Timer;
 use esp_hal::Async;
 use esp_hal::Blocking;
 
 use crate::board::GnssUart;
+use crate::clock::at;
+use crate::clock::now;
 
 /// The updates for the main task. When it is full, the oldest update gives
 /// way to the new one.
@@ -129,19 +130,6 @@ fn log_report(report: Report) {
         Report::Silent => log::warn!("gnss: silent"),
         Report::NoData => log::warn!("gnss: no data"),
     }
-}
-
-/// Waits until `deadline`. The link's "never" (`u64::MAX` ms) and any time
-/// past what the timer can hold wait forever.
-async fn at(deadline: Instant) {
-    match embassy_time::Instant::try_from_millis(deadline.as_millis()) {
-        Some(deadline) => Timer::at(deadline).await,
-        None => core::future::pending().await,
-    }
-}
-
-pub fn now() -> Instant {
-    Instant::from_millis(embassy_time::Instant::now().as_millis())
 }
 
 /// The count lines of the log.
