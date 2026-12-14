@@ -224,8 +224,8 @@ impl App {
 
 `App` does no input or output. `Event` covers GNSS updates, button edges, battery readings, timer ticks, results of
 storage requests and faults. `Effects` covers rendering, storage requests (append track points, load a route, save
-waypoints and settings), GNSS commands (power profile, rate) and power-level changes. M2 adds the first two: `Event::Gnss` and
-`Event::Tick` in, `Effects { render }` out. The rest comes from the M3 plan and later ones.
+waypoints and settings), GNSS commands (power profile, rate) and power-level changes. M2 adds the first two:
+`Event::Gnss` and `Event::Tick` in, `Effects { render }` out. The rest comes from the M3 plan and later ones.
 
 ### 5.2 Tasks
 
@@ -346,8 +346,8 @@ Every map shows "© OpenStreetMap contributors": on the About screen, and in sma
 
 ### 7.1 Screens
 
-A status bar is on top of every screen: battery level or charging state, GNSS fix state and satellite count (`NO GNSS` when the module is silent), a dot
-while recording, and the clock. Its look is in the M1 design, section 4.5.
+A status bar is on top of every screen: battery level or charging state, GNSS fix state and satellite count (`NO GNSS`
+when the module is silent), a dot while recording, and the clock. Its look is in the M1 design, section 4.5.
 
 | Screen   | Contents                                                                                                                                                                              |
 | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -404,8 +404,10 @@ while recording, and the clock. Its look is in the M1 design, section 4.5.
   and the ESP32 would read it on a timer.)
 - UART link: the ESP32-S3 loses the first bytes when UART data wakes it from light sleep. The firmware learns the time
   of the burst that the module sends each second. It wakes about 50 ms before the burst and holds a wake lock until
-  the burst ends. With only RMC and GGA at 115200 baud, a burst takes about 15 ms. M2 also sets GSA, GSV and GST, so its burst is
-  longer (about 65 ms in the `gnss` chip); M5 revisits the wake time and measures the real burst.
+  the burst ends. With only RMC and GGA at 115200 baud, a burst takes about 15 ms. M2 also sets GSA, GSV and GST, so
+  its burst is longer: the `gnss` chip sends 632 bytes (11 sentences), about 55 ms at 115200 baud, and 675 bytes
+  (about 59 ms) before the set-up, with VTG and GLL on. The times are the bytes at 10 bits each, counted from the
+  chip model. M5 revisits the wake time and measures the real burst.
 
 ### 8.3 Battery
 
