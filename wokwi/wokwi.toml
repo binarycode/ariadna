@@ -6,3 +6,7 @@ firmware = "../firmware/target/xtensa-esp32s3-none-elf/release/ariadna-firmware"
 [[chip]]
 name = "st7796"
 binary = "build/st7796.chip.wasm"
+
+[[chip]]
+name = "gnss"
+binary = "build/gnss.chip.wasm"

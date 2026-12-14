@@ -10,19 +10,26 @@ use std::ffi::CString;
 use std::ffi::c_void;
 use std::ptr;
 
+pub use wokwi_chip_ll::AttrId;
 pub use wokwi_chip_ll::BufferId;
 pub use wokwi_chip_ll::HIGH;
 pub use wokwi_chip_ll::INPUT;
+pub use wokwi_chip_ll::INPUT_PULLUP;
 pub use wokwi_chip_ll::LOW;
 pub use wokwi_chip_ll::NO_PIN;
 pub use wokwi_chip_ll::PinId;
 pub use wokwi_chip_ll::SPIDevId;
 pub use wokwi_chip_ll::TimerId;
+pub use wokwi_chip_ll::UARTDevId;
 
 /// Called with the new level (`LOW` or `HIGH`) of a watched pin.
 pub type PinChange = extern "C" fn(user_data: *mut c_void, pin: PinId, value: u32);
 /// Called when an SPI transaction ends, with the number of bytes received.
 pub type SpiDone = extern "C" fn(user_data: *mut c_void, buffer: *mut u8, count: u32);
+/// Called with each byte received on the UART RX pin.
+pub type UartRxData = extern "C" fn(user_data: *mut c_void, byte: u8);
+/// Called when a UART write has ended.
+pub type UartWriteDone = extern "C" fn(user_data: *mut c_void);
 /// Called when a timer fires.
 pub type TimerCallback = extern "C" fn(user_data: *mut c_void);
 
@@ -136,4 +143,47 @@ pub fn timer_stop(timer: TimerId) {
 pub fn sim_nanos() -> u64 {
     // SAFETY: plain value call.
     unsafe { wokwi_chip_ll::getSimNanos() as u64 }
+}
+
+/// Only valid inside `chip_init`.
+pub fn uart_init(rx: PinId, tx: PinId, baud_rate: u32, rx_data: UartRxData, write_done: UartWriteDone) -> UARTDevId {
+    let config = wokwi_chip_ll::UARTConfig {
+        user_data: ptr::null(),
+        rx,
+        tx,
+        baud_rate,
+        rx_data,
+        write_done,
+    };
+    // SAFETY: the simulator copies the config during the call.
+    unsafe { wokwi_chip_ll::uartInit(&config) }
+}
+
+/// Starts a UART write of `count` bytes. Returns false, and writes nothing,
+/// while an earlier write runs. The `write_done` callback runs when the bytes
+/// are out.
+///
+/// # Safety
+///
+/// `data` must be valid for reads of `count` bytes and unchanged until the
+/// `write_done` callback, because the API does not say that the simulator
+/// copies the bytes.
+pub unsafe fn uart_write(dev: UARTDevId, data: *const u8, count: u32) -> bool {
+    // SAFETY: the caller keeps the bytes valid and unchanged until
+    // `write_done`.
+    unsafe { wokwi_chip_ll::uartWrite(dev, data, count) }
+}
+
+/// Declares the attribute `name` (a `controls` entry of the chip json) with a
+/// default value. Only valid inside `chip_init`.
+pub fn attr_init(name: &str, default: f64) -> AttrId {
+    let name = CString::new(name).expect("attribute names have no NUL byte");
+    // SAFETY: the string is NUL-terminated and outlives the call.
+    unsafe { wokwi_chip_ll::attrInit(name.as_ptr(), default) }
+}
+
+/// The current value of the attribute, as an integer.
+pub fn attr_read(attr: AttrId) -> u32 {
+    // SAFETY: plain value call.
+    unsafe { wokwi_chip_ll::attrRead(attr) }
 }

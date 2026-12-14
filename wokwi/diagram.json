@@ -21,6 +21,13 @@
       "top": 0,
       "left": 300,
       "attrs": {}
+    },
+    {
+      "type": "chip-gnss",
+      "id": "gps",
+      "top": 0,
+      "left": 600,
+      "attrs": {}
     }
   ],
   "connections": [
@@ -32,7 +39,11 @@
     ["esp:48", "lcd:BL", "yellow", []],
     ["esp:8", "lcd:MISO", "gray", []],
     ["esp:3V3.1", "lcd:VCC", "red", []],
-    ["esp:GND.1", "lcd:GND", "black", []]
+    ["esp:GND.1", "lcd:GND", "black", []],
+    ["esp:RX", "gps:TX", "cyan", []],
+    ["esp:TX", "gps:RX", "magenta", []],
+    ["esp:3V3.2", "gps:VCC", "red", []],
+    ["esp:GND.2", "gps:GND", "black", []]
   ],
   "dependencies": {}
 }

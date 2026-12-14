@@ -6,6 +6,8 @@
 //! models the module on its own, so a bug in `ariadna-core` is not mirrored
 //! here.
 
+#[cfg(target_arch = "wasm32")]
+mod chip;
 mod module;
 mod nmea;
 mod queue;

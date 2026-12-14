@@ -1,0 +1,23 @@
+{
+  "name": "GNSS",
+  "author": "Igor Sidorov",
+  "pins": ["VCC", "GND", "RX", "TX"],
+  "controls": [
+    {
+      "id": "speed",
+      "label": "Track seconds per burst",
+      "type": "range",
+      "min": 1,
+      "max": 20,
+      "step": 1
+    },
+    {
+      "id": "signal",
+      "label": "Signal: 0 silent, 1 no fix, 2 fix",
+      "type": "range",
+      "min": 0,
+      "max": 2,
+      "step": 1
+    }
+  ]
+}

@@ -31,6 +31,17 @@ impl WriteQueue {
         Some(&self.piece)
     }
 
+    /// Takes the piece back to the front of the queue, after a `uart_write`
+    /// that the UART refused.
+    pub fn cancel(&mut self) {
+        if self.busy {
+            for byte in self.piece.drain(..).rev() {
+                self.waiting.push_front(byte);
+            }
+            self.busy = false;
+        }
+    }
+
     pub fn done(&mut self) {
         self.busy = false;
         self.piece.clear();
@@ -58,6 +69,17 @@ mod tests {
         assert_eq!(queue.next_piece(), Some(&b"BBB"[..]));
         queue.done();
         assert_eq!(queue.next_piece(), None);
+    }
+
+    #[test]
+    fn cancelled_piece_comes_again_first() {
+        let mut queue = WriteQueue::default();
+        queue.push(b"AAA");
+        assert_eq!(queue.next_piece(), Some(&b"AAA"[..]));
+        queue.push(b"BBB");
+        queue.cancel();
+        assert!(!queue.is_busy());
+        assert_eq!(queue.next_piece(), Some(&b"AAABBB"[..]));
     }
 
     #[test]
