@@ -32,7 +32,9 @@ const TALKERS: usize = GnssType::ALL_TYPES.len();
 /// Turns the sentences of one second (one burst of the module) into one
 /// [`GnssUpdate`].
 ///
-/// RMC, GGA and GST carry the UTC time of their second and open it. GSA and
+/// RMC, GGA and GST carry the UTC time of their second and open it. The time
+/// counts with its hundredths: at a rate above 1 Hz, each burst is a second
+/// of its own, and only [`GnssUpdate::time`] drops the fraction. GSA and
 /// GSV have no time: they join the open second, or, with none open, are held
 /// for the next one. A second goes out when a timed sentence with another time
 /// comes, or at the end of the burst, if it has an RMC or a GGA.
@@ -58,7 +60,7 @@ impl Merger {
     /// Takes a sentence from `$` to the checksum digits. Returns the update of
     /// the second that a sentence with a new time closes.
     pub fn sentence(&mut self, sentence: &[u8]) -> Option<GnssUpdate> {
-        let time = || time_of_day(field(sentence, TIME));
+        let time = || stamp(field(sentence, TIME));
         match ::nmea::parse_bytes(sentence) {
             Ok(ParseResult::RMC(rmc)) => {
                 let date = date(field(sentence, RMC_DATE));
@@ -101,7 +103,7 @@ impl Merger {
         }
     }
 
-    fn timed(&mut self, time: Option<TimeOfDay>, add: impl FnOnce(&mut Second)) -> Option<GnssUpdate> {
+    fn timed(&mut self, time: Option<Stamp>, add: impl FnOnce(&mut Second)) -> Option<GnssUpdate> {
         let closed = match self.open {
             Some(second) if second.time != time => self.close(),
             _ => None,
@@ -144,7 +146,7 @@ impl Default for Merger {
 #[derive(Copy)]
 struct Second {
     /// From the timed sentence that opened the second.
-    time: Option<TimeOfDay>,
+    time: Option<Stamp>,
     date: Option<Date>,
     has_rmc_or_gga: bool,
     rmc_position: Option<Position>,
@@ -160,7 +162,7 @@ struct Second {
 }
 
 impl Second {
-    fn new(time: Option<TimeOfDay>) -> Second {
+    fn new(time: Option<Stamp>) -> Second {
         Second {
             time,
             date: None,
@@ -209,7 +211,7 @@ impl Second {
         let fixed = fix != Fix::NoFix;
         GnssUpdate {
             date: self.date,
-            time: self.time,
+            time: self.time.map(|stamp| stamp.time),
             fix,
             position: self.rmc_position.or(self.gga_position).filter(|_| fixed),
             altitude_m: self.altitude_m.filter(|_| fixed),
@@ -220,6 +222,18 @@ impl Second {
             satellites_in_view: self.satellites.in_view(),
         }
     }
+}
+
+/// The time field of a timed sentence. Two bursts of one second at a rate
+/// above 1 Hz differ only in `hundredths`.
+#[derive(Debug)]
+#[derive(Clone)]
+#[derive(Copy)]
+#[derive(PartialEq)]
+struct Stamp {
+    time: TimeOfDay,
+    /// `ss` of `hhmmss.ss`; 0 without a fraction.
+    hundredths: u8,
 }
 
 /// What GSA and GSV say about the satellites of a second.
@@ -285,10 +299,24 @@ fn field(sentence: &[u8], index: usize) -> &[u8] {
     data.split(|&byte| byte == b',').nth(index).unwrap_or(&[])
 }
 
-/// An `hhmmss.ss` time, fractions dropped.
-fn time_of_day(field: &[u8]) -> Option<TimeOfDay> {
+/// An `hhmmss.ss` time. No leap second gets here: `nmea` 0.8 rejects `ss` 60.
+fn stamp(field: &[u8]) -> Option<Stamp> {
     let [hours, minutes, seconds] = three_pairs(field)?;
-    TimeOfDay::new(hours, minutes, seconds)
+    let time = TimeOfDay::new(hours, minutes, seconds)?;
+    let fraction = match field.get(6) {
+        Some(b'.') => field.get(7..).unwrap_or(&[]),
+        _ => &[],
+    };
+    let digit = |at: usize| {
+        fraction
+            .get(at)
+            .filter(|digit| digit.is_ascii_digit())
+            .map_or(0, |digit| digit - b'0')
+    };
+    Some(Stamp {
+        time,
+        hundredths: digit(0) * 10 + digit(1),
+    })
 }
 
 /// A `ddmmyy` date. The century is the one `nmea` takes: 83 to 99
@@ -326,10 +354,11 @@ mod tests {
 
     use super::Merger;
     use super::RMC_DATE;
+    use super::Stamp;
     use super::TIME;
     use super::date;
     use super::field;
-    use super::time_of_day;
+    use super::stamp;
     use crate::gnss::Date;
     use crate::gnss::Fix;
     use crate::gnss::GnssUpdate;
@@ -379,6 +408,13 @@ mod tests {
         merger.end_of_burst().expect("update")
     }
 
+    /// `sentence` of [`BURST`] at another `time`, with its checksum.
+    fn at(sentence: &str, time: &str) -> String {
+        let body = sentence[1..sentence.len() - 3].replace("063425.00", time);
+        let sum = body.bytes().fold(0, |sum, byte| sum ^ byte);
+        format!("${body}*{sum:02X}")
+    }
+
     #[test]
     fn u_blox_examples_parse() {
         let ParseResult::GSA(gsa) = parse_str("$GPGSA,A,3,23,29,07,08,09,18,26,28,,,,,1.94,1.18,1.54,1*10").unwrap()
@@ -426,12 +462,14 @@ mod tests {
 
     #[test]
     fn time_and_date_are_read_from_their_digits() {
-        assert_eq!(
-            time_of_day(field(BURST[10].as_bytes(), TIME)),
-            TimeOfDay::new(6, 34, 25)
-        );
-        assert_eq!(time_of_day(b"235959.99"), TimeOfDay::new(23, 59, 59));
-        assert_eq!(time_of_day(field(COLD_GGA.as_bytes(), TIME)), None);
+        let stamp_of = |hours, minutes, seconds, hundredths| {
+            TimeOfDay::new(hours, minutes, seconds).map(|time| Stamp { time, hundredths })
+        };
+        assert_eq!(stamp(field(BURST[10].as_bytes(), TIME)), stamp_of(6, 34, 25, 0));
+        assert_eq!(stamp(b"235959.99"), stamp_of(23, 59, 59, 99));
+        assert_eq!(stamp(b"063425.2"), stamp_of(6, 34, 25, 20));
+        assert_eq!(stamp(b"063425"), stamp_of(6, 34, 25, 0));
+        assert_eq!(stamp(field(COLD_GGA.as_bytes(), TIME)), None);
         assert_eq!(date(field(BURST[0].as_bytes(), RMC_DATE)), Date::new(2025, 11, 12));
         assert_eq!(date(b"311299"), Date::new(1999, 12, 31));
         assert_eq!(date(b"010182"), Date::new(2082, 1, 1));
@@ -483,6 +521,42 @@ mod tests {
         assert_eq!(second.satellites_in_view, Some(14));
         assert!(second.accuracy_m.is_some());
         assert_eq!(second, update_of(&BURST));
+    }
+
+    #[test]
+    fn bursts_above_1_hz_are_updates_of_their_own() {
+        // A vendor rate of 5 Hz, kept when the set-up is rejected: the bursts
+        // of one second differ only in the hundredths. With and without a
+        // pause after each burst.
+        for pause in [true, false] {
+            let mut merger = Merger::new();
+            let mut updates = Vec::new();
+            for time in ["063425.00", "063425.20", "063425.40", "063425.60", "063425.80"] {
+                for sentence in BURST {
+                    updates.extend(merger.sentence(at(sentence, time).as_bytes()));
+                }
+                if pause {
+                    updates.extend(merger.end_of_burst());
+                }
+            }
+            updates.extend(merger.end_of_burst());
+            assert_eq!(updates.len(), 5, "pause {pause}: {updates:?}");
+            for update in updates {
+                assert_eq!(update.satellites_used, Some(9), "pause {pause}: {update:?}");
+                assert_eq!(update.time, TimeOfDay::new(6, 34, 25));
+            }
+        }
+    }
+
+    #[test]
+    fn leap_second_is_rejected() {
+        // `nmea` 0.8 takes no second 60, so the merger never sees 23:59:60.
+        let mut merger = Merger::new();
+        for sentence in [BURST[0], BURST[1]] {
+            assert_eq!(merger.sentence(at(sentence, "235960.00").as_bytes()), None);
+        }
+        assert_eq!(merger.rejected(), 2);
+        assert_eq!(merger.end_of_burst(), None);
     }
 
     #[test]
