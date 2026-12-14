@@ -367,6 +367,17 @@ fn menu_brightness() {
 }
 
 #[test]
+fn menu_screen_timeout() {
+    check_screen("menu_screen_timeout", Snapshot {
+        menu: Some(Menu::Values {
+            key: SettingKey::ScreenTimeout,
+            highlight: 3,
+        }),
+        ..ride(Screen::Settings)
+    });
+}
+
+#[test]
 fn menu_coordinates() {
     check_screen("menu_coordinates", Snapshot {
         menu: Some(Menu::Values {

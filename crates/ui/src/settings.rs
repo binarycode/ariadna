@@ -33,8 +33,6 @@ const TITLE_BASELINE: i32 = 54;
 /// The rule under the title.
 const RULE_Y: i32 = 66;
 const FIRST_ROW_TOP: i32 = RULE_Y + 1;
-/// 4 px between a value and the right edge, at least.
-const _: () = assert!(MARGIN >= 4);
 /// The value of the About row.
 const ABOUT_VALUE: &str = ">";
 
@@ -78,6 +76,11 @@ fn row_values(settings: &Settings) -> Vec<String> {
     let mut values: Vec<String> = SettingKey::ALL.iter().map(|&key| value_text(settings, key)).collect();
     values.push(String::from(ABOUT_VALUE));
     values
+}
+
+/// Where a value starts: it ends at the right margin.
+fn value_x(width: i32, value: &str) -> i32 {
+    width - MARGIN - text_width(&fonts::VALUE, value)
 }
 
 /// The first of `visible` items out of `count` that keeps `highlight` in
@@ -135,7 +138,7 @@ pub(crate) fn draw_settings<D: DrawTarget<Color = Rgb565>>(
         };
         let value = &values[index];
         draw_text(target, &fonts::LABEL, LABELS[index], MARGIN, baseline, label_color)?;
-        let value_x = width - MARGIN - text_width(&fonts::VALUE, value);
+        let value_x = value_x(width, value);
         draw_text(target, &fonts::VALUE, value, value_x, baseline, value_color)?;
         if !highlighted && index + 1 < SETTINGS_ROWS && index + 1 != snapshot.settings_row {
             draw_rule(target, top + ROW_HEIGHT - 1, width, colors::ROW_RULE)?;
@@ -189,24 +192,19 @@ mod tests {
     fn rows_fit() {
         let width = i32::from(SCREEN_WIDTH);
         for (index, label) in LABELS.iter().enumerate() {
-            let widest = match SettingKey::ALL.get(index) {
+            let values: Vec<String> = match SettingKey::ALL.get(index) {
                 Some(&key) => (0..Settings::choice_count(key))
-                    .map(|choice| {
-                        text_width(
-                            &fonts::VALUE,
-                            &value_text(&Settings::DEFAULT.with_choice(key, choice).unwrap(), key),
-                        )
-                    })
-                    .max()
-                    .unwrap(),
-                None => text_width(&fonts::VALUE, ABOUT_VALUE),
+                    .map(|choice| value_text(&Settings::DEFAULT.with_choice(key, choice).unwrap(), key))
+                    .collect(),
+                None => alloc::vec![String::from(ABOUT_VALUE)],
             };
             let label_end = MARGIN + text_width(&fonts::LABEL, label);
-            let value_start = width - MARGIN - widest;
-            assert!(
-                label_end + 4 <= value_start,
-                "{label}: {label_end} against {value_start}"
-            );
+            for value in values {
+                let start = value_x(width, &value);
+                let end = start + text_width(&fonts::VALUE, &value);
+                assert!(label_end + 4 <= start, "{label} / {value}: {label_end} against {start}");
+                assert!(end + 4 <= width, "{label} / {value}: ends at {end}");
+            }
         }
     }
 

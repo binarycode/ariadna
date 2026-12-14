@@ -8,6 +8,7 @@ use embedded_graphics::pixelcolor::Rgb565;
 use embedded_graphics::prelude::*;
 use embedded_graphics::primitives::Circle;
 use embedded_graphics::primitives::PrimitiveStyle;
+use u8g2_fonts::FontRenderer;
 
 use crate::DrawError;
 use crate::colors;
@@ -43,8 +44,25 @@ pub(crate) fn draw_header<D: DrawTarget<Color = Rgb565>>(
 ) -> Result<(), DrawError<D::Error>> {
     let width = target.bounding_box().size.width as i32;
     draw_text(target, &fonts::LABEL, "SETTINGS", MARGIN, HEAD_BASELINE, colors::LABEL)?;
-    draw_text(target, &fonts::COORDINATES, title, MARGIN, NAME_BASELINE, colors::TEXT)?;
+    draw_text(
+        target,
+        title_font(title, width),
+        title,
+        MARGIN,
+        NAME_BASELINE,
+        colors::TEXT,
+    )?;
     draw_rule(target, RULE_Y, width, colors::RULE)
+}
+
+/// The large font when the title fits between the margins, else the value
+/// font (`Screen timeout` is 224 px wide in the large one).
+pub(crate) fn title_font(title: &str, width: i32) -> &'static FontRenderer {
+    if text_width(&fonts::COORDINATES, title) <= width - 2 * MARGIN {
+        &fonts::COORDINATES
+    } else {
+        &fonts::VALUE
+    }
 }
 
 /// A rule and the hint line: `left` at the left margin, `right` at the right.
@@ -63,7 +81,7 @@ pub(crate) fn draw_hint<D: DrawTarget<Color = Rgb565>>(
 }
 
 /// The name above the values: `Time offset`.
-fn title(key: SettingKey) -> &'static str {
+pub(crate) fn title(key: SettingKey) -> &'static str {
     match key {
         SettingKey::Coordinates => "Coordinates",
         SettingKey::Units => "Units",
@@ -117,4 +135,24 @@ pub(crate) fn draw_menu<D: DrawTarget<Color = Rgb565>>(
         )?;
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::SCREEN_WIDTH;
+
+    #[test]
+    fn titles_fit_between_the_margins() {
+        let width = i32::from(SCREEN_WIDTH);
+        let titles = SettingKey::ALL.map(title).into_iter().chain(["About"]);
+        for title_text in titles {
+            let font = title_font(title_text, width);
+            assert!(
+                MARGIN + text_width(font, title_text) + MARGIN <= width,
+                "{title_text} is too wide"
+            );
+        }
+        assert_eq!(text_width(title_font("Time offset", width), "Time offset"), 11 * 16);
+    }
 }
