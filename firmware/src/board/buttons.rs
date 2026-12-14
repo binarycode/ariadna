@@ -12,6 +12,9 @@ use esp_hal::peripherals::GPIO0;
 use esp_hal::peripherals::GPIO12;
 use esp_hal::peripherals::GPIO16;
 
+/// The buttons in the order of the level arrays of [`Buttons`].
+pub const BUTTONS: [Button; 3] = [Button::Up, Button::Down, Button::Mode];
+
 pub struct Buttons {
     up: Input<'static>,
     down: Input<'static>,
@@ -31,19 +34,15 @@ impl Buttons {
         }
     }
 
-    /// Whether each button is down now (its pin is low).
-    pub fn pressed(&self) -> [(Button, bool); 3] {
-        [
-            (Button::Up, self.up.is_low()),
-            (Button::Down, self.down.is_low()),
-            (Button::Mode, self.mode.is_low()),
-        ]
+    /// Whether each button of [`BUTTONS`] is down now (its pin is low).
+    pub fn pressed(&self) -> [bool; 3] {
+        [self.up.is_low(), self.down.is_low(), self.mode.is_low()]
     }
 
-    /// Waits until a button is not at its level in `last` (pressed or not,
-    /// in the order of [`Buttons::pressed`]). The waits are for levels, not
-    /// edges: one whose level already holds when it arms ends at once, so a
-    /// change before the wait is not lost.
+    /// Waits until a button of [`BUTTONS`] is not at its level in `last`
+    /// (pressed or not). The waits are for levels, not edges: one whose level
+    /// already holds when it arms ends at once, so a change before the wait
+    /// is not lost.
     pub async fn wait_for_change(&mut self, last: [bool; 3]) {
         let [up, down, mode] = last;
         select3(
