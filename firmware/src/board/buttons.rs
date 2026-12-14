@@ -40,14 +40,27 @@ impl Buttons {
         ]
     }
 
-    /// Waits for an edge, either way, on any of the three pins. The waits arm
-    /// at the first poll: an edge before that does not end this wait.
-    pub async fn wait_for_edge(&mut self) {
+    /// Waits until a button is not at its level in `last` (pressed or not,
+    /// in the order of [`Buttons::pressed`]). The waits are for levels, not
+    /// edges: one whose level already holds when it arms ends at once, so a
+    /// change before the wait is not lost.
+    pub async fn wait_for_change(&mut self, last: [bool; 3]) {
+        let [up, down, mode] = last;
         select3(
-            self.up.wait_for_any_edge(),
-            self.down.wait_for_any_edge(),
-            self.mode.wait_for_any_edge(),
+            wait_for_other(&mut self.up, up),
+            wait_for_other(&mut self.down, down),
+            wait_for_other(&mut self.mode, mode),
         )
         .await;
+    }
+}
+
+/// Waits for the level other than `pressed`: high (released) for a pressed
+/// button, low (pressed) for a released one.
+async fn wait_for_other(input: &mut Input<'static>, pressed: bool) {
+    if pressed {
+        input.wait_for_high().await;
+    } else {
+        input.wait_for_low().await;
     }
 }

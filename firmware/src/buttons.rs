@@ -16,24 +16,24 @@ pub static EDGES: Channel<CriticalSectionRawMutex, ButtonEdge, 32> = Channel::ne
 pub async fn run(mut buttons: Buttons) {
     // The levels at the start give no edges: a button held during the start
     // sends only its release, which the decoder ignores.
-    let mut sent = buttons.pressed();
+    let mut recorded = buttons.pressed();
     let mut dropping = false;
     loop {
-        buttons.wait_for_edge().await;
+        buttons.wait_for_change(recorded.map(|(_, pressed)| pressed)).await;
         let at = now();
-        // All three levels, not only the one that woke the task: an edge of
-        // any button since the wake shows here. An edge between this read and
-        // the next arming of the waits shows at the next wake.
-        for ((button, pressed), (_, sent)) in buttons.pressed().into_iter().zip(&mut sent) {
-            if pressed == *sent {
+        // All three levels, not only the one that woke the task: a change of
+        // any button since the wake shows here.
+        for ((button, pressed), (_, recorded)) in buttons.pressed().into_iter().zip(&mut recorded) {
+            if pressed == *recorded {
                 continue;
             }
+            // Recorded also when the edge is dropped: the next wait is then
+            // for the other level, so a full channel cannot keep this task
+            // waking at once and starve the main task that empties it.
+            *recorded = pressed;
             if EDGES.try_send(ButtonEdge { button, pressed, at }).is_ok() {
-                *sent = pressed;
                 dropping = false;
             } else if !dropping {
-                // `sent` keeps the old level, so the next wake sends the level
-                // again if it still differs.
                 log::warn!("buttons: dropped an edge");
                 dropping = true;
             }
