@@ -38,8 +38,8 @@ pub const SETUP_KEYS: [(u32, u64); 13] = [
 
 pub const MAX_FRAME: usize = 8 + 512;
 
-const CLASS_CFG: u8 = 0x06;
-const ID_VALSET: u8 = 0x8A;
+pub const CLASS_CFG: u8 = 0x06;
+pub const ID_VALSET: u8 = 0x8A;
 const CLASS_ACK: u8 = 0x05;
 const ID_NAK: u8 = 0x00;
 const ID_ACK: u8 = 0x01;
