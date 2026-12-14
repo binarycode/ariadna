@@ -128,7 +128,10 @@ impl StatusBar {
         };
         let clock = match snapshot.gnss {
             GnssState::Silent => None,
-            _ => snapshot.last.and_then(|update| update.time).map(Clock::from),
+            _ => snapshot
+                .last
+                .and_then(|update| update.time)
+                .map(|time| Clock::from(snapshot.settings.time_offset.apply(time))),
         };
 
         StatusBar {
@@ -264,6 +267,8 @@ fn clock_text(clock: Option<Clock>) -> String {
 #[cfg(test)]
 mod tests {
     use ariadna_core::gnss::GnssUpdate;
+    use ariadna_core::settings::Settings;
+    use ariadna_core::settings::TimeOffset;
 
     use super::*;
 
@@ -358,6 +363,20 @@ mod tests {
         assert_eq!((waiting.fix, waiting.satellites, waiting.clock), (Fix::None, 0, None));
         assert!(!waiting.recording);
         assert_eq!(waiting.battery, Battery::Unknown);
+    }
+
+    #[test]
+    fn status_bar_clock_applies_the_offset() {
+        let bar = StatusBar::from_snapshot(&Snapshot {
+            gnss: GnssState::Receiving,
+            last: Some(update(GnssFix::ThreeD, TimeOfDay::new(23, 30, 10))),
+            settings: Settings {
+                time_offset: TimeOffset::from_minutes(60).unwrap(),
+                ..Settings::DEFAULT
+            },
+            ..Snapshot::START
+        });
+        assert_eq!(bar.clock, Clock::new(0, 30));
     }
 
     #[test]

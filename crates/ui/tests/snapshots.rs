@@ -12,6 +12,10 @@ use ariadna_core::gnss::Merger;
 use ariadna_core::gnss::Position;
 use ariadna_core::gnss::Splitter;
 use ariadna_core::gnss::TimeOfDay;
+use ariadna_core::settings::CoordinateFormat;
+use ariadna_core::settings::Settings;
+use ariadna_core::settings::TimeOffset;
+use ariadna_core::settings::Units;
 use ariadna_ui::Battery;
 use ariadna_ui::Clock;
 use ariadna_ui::Fix;
@@ -200,6 +204,47 @@ fn position_ride() {
         gnss: GnssState::Receiving,
         last: Some(ride_update()),
         ..Snapshot::START
+    });
+}
+
+fn check_ride(name: &str, settings: Settings) {
+    check_position(name, Snapshot {
+        gnss: GnssState::Receiving,
+        last: Some(ride_update()),
+        settings,
+        ..Snapshot::START
+    });
+}
+
+#[test]
+fn position_dms() {
+    check_ride("position_dms", Settings {
+        coordinates: CoordinateFormat::Dms,
+        ..Settings::DEFAULT
+    });
+}
+
+#[test]
+fn position_utm() {
+    check_ride("position_utm", Settings {
+        coordinates: CoordinateFormat::Utm,
+        ..Settings::DEFAULT
+    });
+}
+
+#[test]
+fn position_imperial() {
+    check_ride("position_imperial", Settings {
+        units: Units::Imperial,
+        ..Settings::DEFAULT
+    });
+}
+
+#[test]
+fn position_offset() {
+    check_ride("position_offset", Settings {
+        time_offset: TimeOffset::from_minutes(120).expect("a valid offset"),
+        ..Settings::DEFAULT
     });
 }
 

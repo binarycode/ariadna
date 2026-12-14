@@ -8,9 +8,14 @@ use alloc::string::String;
 
 use ariadna_core::app::GnssState;
 use ariadna_core::app::Snapshot;
+use ariadna_core::geo;
 use ariadna_core::gnss::Fix as GnssFix;
 use ariadna_core::gnss::GnssUpdate;
 use ariadna_core::gnss::TimeOfDay;
+use ariadna_core::settings::CoordinateFormat;
+use ariadna_core::settings::TimeOffset;
+use ariadna_core::settings::Units;
+use ariadna_core::units;
 use embedded_graphics::pixelcolor::Rgb565;
 use embedded_graphics::prelude::*;
 use embedded_graphics::primitives::PrimitiveStyle;
@@ -57,6 +62,7 @@ pub fn draw_position<D: DrawTarget<Color = Rgb565>>(
 ) -> Result<(), DrawError<D::Error>> {
     let width = target.bounding_box().size.width as i32;
     let screen = Screen::from_snapshot(snapshot);
+    let coordinate_font = coordinate_font(snapshot.settings.coordinates);
 
     target.clear(Rgb565::BLACK).map_err(DrawError::Target)?;
     StatusBar::from_snapshot(snapshot).draw(target)?;
@@ -64,8 +70,8 @@ pub fn draw_position<D: DrawTarget<Color = Rgb565>>(
     match &screen.coordinates {
         Coordinates::Lines(lines) => {
             for (line, baseline) in lines.iter().zip(COORDINATE_BASELINES) {
-                let span = coordinate_span(line);
-                draw_text(target, &fonts::COORDINATES, line, span.start, baseline, colors::TEXT)?;
+                let span = coordinate_span(line, snapshot.settings.coordinates);
+                draw_text(target, coordinate_font, line, span.start, baseline, colors::TEXT)?;
             }
         }
         Coordinates::NoData => draw_text(
@@ -86,7 +92,7 @@ pub fn draw_position<D: DrawTarget<Color = Rgb565>>(
         draw_text(
             target,
             &fonts::LABEL,
-            row.label,
+            &row.label,
             layout.label.start,
             baseline,
             colors::LABEL,
@@ -133,7 +139,7 @@ enum Coordinates {
 #[derive(Debug)]
 #[derive(PartialEq)]
 struct Row {
-    label: &'static str,
+    label: String,
     value: String,
     unit: Option<&'static str>,
 }
@@ -149,6 +155,8 @@ struct Screen {
 impl Screen {
     fn from_snapshot(snapshot: &Snapshot) -> Screen {
         let update = shown_update(snapshot);
+        let settings = &snapshot.settings;
+        let imperial = settings.units == Units::Imperial;
         // Without a fix, the values that come from the position are dashes.
         let fixed = update.filter(|update| update.fix != GnssFix::NoFix);
         let or_dashes = |text: Option<String>| text.unwrap_or_else(|| String::from(DASHES));
@@ -157,7 +165,7 @@ impl Screen {
             GnssState::Silent => Coordinates::NoData,
             GnssState::Waiting | GnssState::Receiving => {
                 Coordinates::Lines(match fixed.and_then(|update| update.position) {
-                    Some(position) => [latitude_text(position.latitude), longitude_text(position.longitude)],
+                    Some(position) => coordinate_lines(position.latitude, position.longitude, settings.coordinates),
                     None => [String::from(COORDINATE_DASHES), String::from(COORDINATE_DASHES)],
                 })
             }
@@ -167,29 +175,48 @@ impl Screen {
             coordinates,
             rows: [
                 Row {
-                    label: "ALTITUDE",
-                    value: or_dashes(fixed.and_then(|update| update.altitude_m).map(altitude_text)),
-                    unit: Some("m"),
+                    label: String::from("ALTITUDE"),
+                    value: or_dashes(fixed.and_then(|update| update.altitude_m).map(|altitude| {
+                        if imperial {
+                            altitude_feet_text(altitude)
+                        } else {
+                            altitude_text(altitude)
+                        }
+                    })),
+                    unit: Some(if imperial { "ft" } else { "m" }),
                 },
                 Row {
-                    label: "SPEED",
-                    value: fixed
-                        .and_then(|update| update.speed_mps)
-                        .map_or_else(|| String::from(SPEED_DASHES), speed_text),
-                    unit: Some("km/h"),
+                    label: String::from("SPEED"),
+                    value: fixed.and_then(|update| update.speed_mps).map_or_else(
+                        || String::from(SPEED_DASHES),
+                        |speed| {
+                            if imperial {
+                                speed_mph_text(speed)
+                            } else {
+                                speed_text(speed)
+                            }
+                        },
+                    ),
+                    unit: Some(if imperial { "mph" } else { "km/h" }),
                 },
                 Row {
-                    label: "COURSE",
+                    label: String::from("COURSE"),
                     value: or_dashes(fixed.and_then(|update| course_text(update.course_deg?, update.speed_mps?))),
                     unit: None,
                 },
                 Row {
-                    label: "ACCURACY",
-                    value: or_dashes(fixed.and_then(|update| update.accuracy_m).map(accuracy_text)),
-                    unit: Some("m"),
+                    label: String::from("ACCURACY"),
+                    value: or_dashes(fixed.and_then(|update| update.accuracy_m).map(|accuracy| {
+                        if imperial {
+                            accuracy_feet_text(accuracy)
+                        } else {
+                            accuracy_text(accuracy)
+                        }
+                    })),
+                    unit: Some(if imperial { "ft" } else { "m" }),
                 },
                 Row {
-                    label: "SATELLITES",
+                    label: String::from("SATELLITES"),
                     value: satellites_text(
                         update.and_then(|update| update.satellites_used),
                         update.and_then(|update| update.satellites_in_view),
@@ -197,13 +224,13 @@ impl Screen {
                     unit: None,
                 },
                 Row {
-                    label: "FIX",
+                    label: String::from("FIX"),
                     value: or_dashes(update.map(|update| String::from(fix_text(update.fix)))),
                     unit: None,
                 },
                 Row {
-                    label: "TIME UTC",
-                    value: time_text(shown_time(snapshot)),
+                    label: time_label(settings.time_offset),
+                    value: time_text(shown_time(snapshot).map(|time| settings.time_offset.apply(time))),
                     unit: None,
                 },
             ],
@@ -255,15 +282,23 @@ impl Row {
         let unit = self.unit.map(|unit| Span::ending_at(right, &fonts::LABEL, unit));
         let value_end = unit.map_or(right, |unit| unit.start - UNIT_GAP);
         RowLayout {
-            label: Span::starting_at(MARGIN, &fonts::LABEL, self.label),
+            label: Span::starting_at(MARGIN, &fonts::LABEL, &self.label),
             value: Span::ending_at(value_end, &fonts::VALUE, &self.value),
             unit,
         }
     }
 }
 
-fn coordinate_span(line: &str) -> Span {
-    Span::starting_at(MARGIN, &fonts::COORDINATES, line)
+fn coordinate_span(line: &str, format: CoordinateFormat) -> Span {
+    Span::starting_at(MARGIN, coordinate_font(format), line)
+}
+
+/// DMS lines are 14 characters wide, too wide for the 16 px font.
+fn coordinate_font(format: CoordinateFormat) -> &'static FontRenderer {
+    match format {
+        CoordinateFormat::Dms => &fonts::VALUE,
+        CoordinateFormat::Decimal | CoordinateFormat::Utm => &fonts::COORDINATES,
+    }
 }
 
 fn text_width(font: &FontRenderer, text: &str) -> i32 {
@@ -329,6 +364,78 @@ fn coordinate_text(degrees: f64, limit: f64, positive: char, negative: char) -> 
     }
     let hemisphere = if degrees < 0.0 { negative } else { positive };
     format!("{:.5}° {hemisphere}", degrees.abs())
+}
+
+/// The two coordinate lines in the chosen format. UTM outside its zones (and
+/// DMS out of range) fall back to decimal degrees.
+fn coordinate_lines(latitude: f64, longitude: f64, format: CoordinateFormat) -> [String; 2] {
+    let decimal = || [latitude_text(latitude), longitude_text(longitude)];
+    match format {
+        CoordinateFormat::Decimal => decimal(),
+        CoordinateFormat::Dms => match (dms_text(latitude, 90.0, 'N', 'S'), dms_text(longitude, 180.0, 'E', 'W')) {
+            (Some(latitude), Some(longitude)) => [latitude, longitude],
+            _ => decimal(),
+        },
+        CoordinateFormat::Utm => match geo::utm(latitude, longitude) {
+            Some(utm) => [
+                format!("{}{} {} E", utm.zone, utm.band, utm.easting_m),
+                format!("{} N", utm.northing_m),
+            ],
+            None => decimal(),
+        },
+    }
+}
+
+/// `31°57'32.6" N`, or `None` beyond `limit` and for NaN.
+fn dms_text(degrees: f64, limit: f64, positive: char, negative: char) -> Option<String> {
+    if !(-limit..=limit).contains(&degrees) {
+        return None;
+    }
+    let hemisphere = if degrees < 0.0 { negative } else { positive };
+    let dms = geo::dms(if degrees < 0.0 { -degrees } else { degrees })?;
+    Some(format!(
+        "{}°{:02}'{:02}.{}\" {hemisphere}",
+        dms.degrees,
+        dms.minutes,
+        dms.tenths / 10,
+        dms.tenths % 10,
+    ))
+}
+
+/// Whole feet from -9999 to 99999; the unit is drawn apart.
+fn altitude_feet_text(altitude_m: f32) -> String {
+    if !altitude_m.is_finite() {
+        return String::from(DASHES);
+    }
+    format!("{}", round(units::feet(altitude_m)).clamp(-9999, 99999))
+}
+
+/// mph with one decimal, up to 999.9; the unit is drawn apart.
+fn speed_mph_text(speed_mps: f32) -> String {
+    if !speed_mps.is_finite() {
+        return String::from(SPEED_DASHES);
+    }
+    let tenths = round(units::miles_per_hour(speed_mps) * 10.0).clamp(0, 9999);
+    format!("{}.{}", tenths / 10, tenths % 10)
+}
+
+/// Whole feet from 1 to 999; the unit is drawn apart.
+fn accuracy_feet_text(accuracy_m: f32) -> String {
+    if !accuracy_m.is_finite() {
+        return String::from(DASHES);
+    }
+    format!("±{}", round(units::feet(accuracy_m)).clamp(1, 999))
+}
+
+/// `TIME UTC`, or `TIME UTC+02:00` with the offset.
+fn time_label(offset: TimeOffset) -> String {
+    let minutes = offset.minutes();
+    if minutes == 0 {
+        return String::from("TIME UTC");
+    }
+    let sign = if minutes < 0 { '-' } else { '+' };
+    let minutes = minutes.unsigned_abs();
+    format!("TIME UTC{sign}{:02}:{:02}", minutes / 60, minutes % 60)
 }
 
 /// Whole metres from -999 to 9999; the unit is drawn apart.
@@ -407,6 +514,7 @@ mod tests {
 
     use ariadna_core::gnss::Date;
     use ariadna_core::gnss::Position;
+    use ariadna_core::settings::Settings;
 
     use super::*;
     use crate::Framebuffer;
@@ -466,7 +574,7 @@ mod tests {
         let screen = Screen::from_snapshot(snapshot);
         if let Coordinates::Lines(lines) = &screen.coordinates {
             for line in lines {
-                let span = coordinate_span(line);
+                let span = coordinate_span(line, snapshot.settings.coordinates);
                 assert!(span.start >= 4, "{line:?} starts at {}", span.start);
                 assert!(span.end <= width - 4, "{line:?} ends at {}", span.end);
             }
@@ -691,6 +799,121 @@ mod tests {
         let lines = [String::from("--.-----°"), String::from("--.-----°")];
         assert_eq!(screen.coordinates, Coordinates::Lines(lines));
         assert_eq!(values(&screen), ["--", "--.-", "--", "--", "-- / --", "--", "--:--:--"]);
+    }
+
+    fn ride_position() -> Position {
+        Position {
+            latitude: 31.959057,
+            longitude: 34.799873,
+        }
+    }
+
+    fn with_settings(mut snapshot: Snapshot, edit: impl FnOnce(&mut Settings)) -> Snapshot {
+        edit(&mut snapshot.settings);
+        snapshot
+    }
+
+    fn at_position(latitude: f64, longitude: f64) -> GnssUpdate {
+        GnssUpdate {
+            position: Some(Position { latitude, longitude }),
+            time: TimeOfDay::new(6, 34, 25),
+            altitude_m: Some(69.4),
+            speed_mps: Some(1.806),
+            accuracy_m: Some(2.766),
+            ..GnssUpdate::EMPTY
+        }
+    }
+
+    fn lines(latitude: f64, longitude: f64, format: CoordinateFormat) -> [String; 2] {
+        coordinate_lines(latitude, longitude, format)
+    }
+
+    #[test]
+    fn dms_lines() {
+        let ride = ride_position();
+        assert_eq!(lines(ride.latitude, ride.longitude, CoordinateFormat::Dms), [
+            "31°57'32.6\" N",
+            "34°47'59.5\" E"
+        ]);
+        assert_eq!(lines(-33.8688, 151.2093, CoordinateFormat::Dms), [
+            "33°52'07.7\" S",
+            "151°12'33.5\" E"
+        ]);
+    }
+
+    #[test]
+    fn utm_lines() {
+        let ride = ride_position();
+        assert_eq!(lines(ride.latitude, ride.longitude, CoordinateFormat::Utm), [
+            "36R 670096 E",
+            "3537312 N"
+        ]);
+    }
+
+    #[test]
+    fn outside_utm_shows_decimal_degrees() {
+        assert_eq!(lines(84.5, 10.0, CoordinateFormat::Utm), ["84.50000° N", "10.00000° E"]);
+    }
+
+    #[test]
+    fn imperial_rows() {
+        let snapshot = with_settings(fixed(at_position(31.959057, 34.799873)), |settings| {
+            settings.units = Units::Imperial;
+        });
+        let screen = Screen::from_snapshot(&snapshot);
+        let expected_accuracy = alloc::format!("±{}", (2.766_f32 / 0.3048).round() as i32);
+        assert_eq!(screen.rows[0].value, "228");
+        assert_eq!(screen.rows[0].unit, Some("ft"));
+        assert_eq!(screen.rows[1].value, "4.0");
+        assert_eq!(screen.rows[1].unit, Some("mph"));
+        assert_eq!(screen.rows[3].value, expected_accuracy);
+        assert_eq!(screen.rows[3].unit, Some("ft"));
+    }
+
+    #[test]
+    fn time_label_shows_the_offset() {
+        let label = |minutes| time_label(TimeOffset::from_minutes(minutes).unwrap());
+        assert_eq!(label(0), "TIME UTC");
+        assert_eq!(label(120), "TIME UTC+02:00");
+        assert_eq!(label(-330), "TIME UTC-05:30");
+        assert_eq!(label(840), "TIME UTC+14:00");
+    }
+
+    #[test]
+    fn time_row_applies_the_offset() {
+        let snapshot = with_settings(fixed(at_position(1.0, 2.0)), |settings| {
+            settings.time_offset = TimeOffset::from_minutes(120).unwrap();
+        });
+        let screen = Screen::from_snapshot(&snapshot);
+        assert_eq!(screen.rows[6].value, "08:34:25");
+        assert_eq!(screen.rows[6].label, "TIME UTC+02:00");
+        assert_eq!(shown_time(&snapshot), TimeOfDay::new(6, 34, 25));
+    }
+
+    #[test]
+    fn widest_formats_fit_the_screen() {
+        let dms = with_settings(fixed(at_position(-89.99999, -179.99999)), |settings| {
+            settings.coordinates = CoordinateFormat::Dms;
+        });
+        let utm = with_settings(fixed(at_position(-79.99, 179.9)), |settings| {
+            settings.coordinates = CoordinateFormat::Utm;
+        });
+        let imperial = with_settings(
+            fixed(GnssUpdate {
+                altitude_m: Some(30000.0),
+                speed_mps: Some(1000.0),
+                accuracy_m: Some(1500.0),
+                ..at_position(1.0, 2.0)
+            }),
+            |settings| {
+                settings.units = Units::Imperial;
+                settings.time_offset = TimeOffset::from_minutes(-330).unwrap();
+            },
+        );
+        for snapshot in [dms, utm, imperial] {
+            assert!(draw(&snapshot).is_ok());
+            assert_fits(&snapshot);
+        }
     }
 
     #[test]
