@@ -1,6 +1,7 @@
 //! The recorded module output in `tests/data/*.nmea` (see the README there)
 //! through `Splitter` and `Merger`.
 
+use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
 
@@ -94,4 +95,51 @@ fn recorded_logs_parse_cleanly() {
         }
     }
     assert!(logs > 0, "no logs in {}", dir.display());
+}
+
+/// For each second of a log, keyed by `hhmmss`: the satellites used in its
+/// GGA and the sum of its GSA lists, counted from the raw fields. A second
+/// starts at the RMC or GGA with its time; the GSA after it belong to it.
+fn used_by_second(log: &str) -> BTreeMap<String, (Option<u32>, u32)> {
+    let mut seconds = BTreeMap::new();
+    let mut second: Option<String> = None;
+    for line in log.lines() {
+        let data = line.split('*').next().unwrap_or(line);
+        let fields: Vec<&str> = data.split(',').collect();
+        let kind = fields[0].get(3..).unwrap_or("");
+        if kind == "RMC" || kind == "GGA" {
+            second = fields.get(1).and_then(|time| time.get(..6)).map(str::to_owned);
+        }
+        let Some(key) = &second else {
+            continue;
+        };
+        let (gga, gsa) = seconds.entry(key.clone()).or_insert((None, 0));
+        match kind {
+            "GGA" => *gga = fields[7].parse().ok(),
+            // Fields 3 to 14 are the 12 PRN slots.
+            "GSA" => *gsa += fields[3..15].iter().filter(|prn| !prn.is_empty()).count() as u32,
+            _ => {}
+        }
+    }
+    seconds
+}
+
+#[test]
+fn satellites_used_is_the_larger_of_gga_and_the_gsa_lists() {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/max-m10s-esp32-to-gps.nmea");
+    let log = fs::read_to_string(&path).expect("log");
+    let seconds = used_by_second(&log);
+    // The first second, full in the capture: GGA says 12, the four GSA list
+    // 7 + 6 + 4 + 1.
+    assert_eq!(seconds.get("071435"), Some(&(Some(12), 18)));
+    let updates = replay(log.as_bytes()).updates;
+    assert_eq!(updates.len(), seconds.len());
+    for update in &updates {
+        let time = update.time.expect("time");
+        let key = format!("{:02}{:02}{:02}", time.hours(), time.minutes(), time.seconds());
+        let &(gga, gsa) = seconds.get(&key).unwrap_or_else(|| panic!("no second {key}"));
+        let expected = gga.unwrap_or(0).max(gsa);
+        assert_eq!(update.satellites_used, Some(expected as u8), "{key}: {update:?}");
+    }
+    assert_eq!(updates[0].satellites_used, Some(18));
 }
