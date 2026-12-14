@@ -6,10 +6,10 @@ extern crate alloc;
 mod board;
 mod gnss;
 mod logging;
+mod settings;
 
 use ariadna_core::app::App;
 use ariadna_core::app::Event;
-use ariadna_core::settings::Settings;
 use ariadna_ui::Framebuffer;
 use ariadna_ui::SCREEN_HEIGHT;
 use ariadna_ui::SCREEN_WIDTH;
@@ -123,11 +123,9 @@ async fn main(spawner: Spawner) -> ! {
     esp_rtos::start(TimerGroup::new(peripherals.TIMG0).timer0);
     spawner.spawn(heartbeat().expect("spawn heartbeat"));
 
-    let gnss_uart = GnssUart::new(peripherals.UART1, peripherals.GPIO43, peripherals.GPIO44);
-    GNSS_EXECUTOR
-        .init(InterruptExecutor::new(peripherals.FROM_CPU_INTR2))
-        .start(Priority::Priority2)
-        .spawn(gnss::run(gnss_uart).expect("spawn gnss"));
+    // Before the GNSS task starts: an erase stops the code that runs from
+    // flash, the GNSS UART interrupt included (design 4.6).
+    let (_store, settings) = settings::load(peripherals.FLASH).await;
 
     let spi = Spi::new(
         peripherals.SPI2,
@@ -152,12 +150,18 @@ async fn main(spawner: Spawner) -> ! {
     display.init().await.expect("display init");
     draw_display_test(&mut frame).expect("display test screen");
     display.flush(&frame).await.expect("display first frame");
-    backlight.on();
+    backlight.set_level(settings.brightness.level());
     log::info!("display: SPI {SPI_FREQUENCY_MHZ} MHz");
     log::info!("display ok");
     Timer::after(DISPLAY_TEST_HOLD).await;
 
-    let mut app = App::new(Settings::DEFAULT, gnss::now());
+    let gnss_uart = GnssUart::new(peripherals.UART1, peripherals.GPIO43, peripherals.GPIO44);
+    GNSS_EXECUTOR
+        .init(InterruptExecutor::new(peripherals.FROM_CPU_INTR2))
+        .start(Priority::Priority2)
+        .spawn(gnss::run(gnss_uart).expect("spawn gnss"));
+
+    let mut app = App::new(settings, gnss::now());
     let mut ticker = Ticker::every(TICK_PERIOD);
     let mut renders: u32 = 0;
     let mut render = true;

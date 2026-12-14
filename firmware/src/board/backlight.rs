@@ -36,10 +36,6 @@ impl Backlight {
         }
     }
 
-    pub fn on(&mut self) {
-        self.set_level(MAX_LEVEL);
-    }
-
     #[expect(dead_code, reason = "M1 tested it at start-up; M5 (power save) uses it")]
     pub async fn off(&mut self) {
         self.pin.set_low();
