@@ -55,25 +55,29 @@ pub fn checksum(class_to_payload_end: &[u8]) -> [u8; 2] {
     [a, b]
 }
 
-pub fn encode(class: u8, id: u8, payload: &[u8], out: &mut [u8]) -> Result<usize, Error> {
-    let total = payload.len() + 8;
-    if out.len() < total || payload.len() > u16::MAX as usize {
-        return Err(Error::BufferTooSmall);
-    }
+/// Writes the header and the checksum around a payload of `len` bytes that
+/// already sits at `out[6..]`. `out` holds at least `len + 8` bytes.
+fn finish(class: u8, id: u8, len: usize, out: &mut [u8]) -> usize {
     out[0] = 0xB5;
     out[1] = 0x62;
     out[2] = class;
     out[3] = id;
-    out[4..6].copy_from_slice(&(payload.len() as u16).to_le_bytes());
+    out[4..6].copy_from_slice(&(len as u16).to_le_bytes());
+    let sum = checksum(&out[2..6 + len]);
+    out[6 + len..8 + len].copy_from_slice(&sum);
+    len + 8
+}
+
+pub fn encode(class: u8, id: u8, payload: &[u8], out: &mut [u8]) -> Result<usize, Error> {
+    if out.len() < payload.len() + 8 || payload.len() > u16::MAX as usize {
+        return Err(Error::BufferTooSmall);
+    }
     out[6..6 + payload.len()].copy_from_slice(payload);
-    let sum = checksum(&out[2..6 + payload.len()]);
-    out[6 + payload.len()..total].copy_from_slice(&sum);
-    Ok(total)
+    Ok(finish(class, id, payload.len(), out))
 }
 
 pub fn valset(keys: &[(u32, u64)], out: &mut [u8]) -> Result<usize, Error> {
-    // The payload is built after the 6 header bytes, then `encode` is not
-    // used, to avoid a second buffer.
+    // The payload goes straight to `out[6..]`, so `finish` can frame it.
     let mut len = 0;
     let mut put = |bytes: &[u8], out: &mut [u8]| -> Result<(), Error> {
         let at = 6 + len;
@@ -100,14 +104,7 @@ pub fn valset(keys: &[(u32, u64)], out: &mut [u8]) -> Result<usize, Error> {
     if len > u16::MAX as usize {
         return Err(Error::BufferTooSmall);
     }
-    out[0] = 0xB5;
-    out[1] = 0x62;
-    out[2] = CLASS_CFG;
-    out[3] = ID_VALSET;
-    out[4..6].copy_from_slice(&(len as u16).to_le_bytes());
-    let sum = checksum(&out[2..6 + len]);
-    out[6 + len..8 + len].copy_from_slice(&sum);
-    Ok(len + 8)
+    Ok(finish(CLASS_CFG, ID_VALSET, len, out))
 }
 
 #[derive(Debug)]
@@ -161,6 +158,19 @@ mod tests {
         let mut out = [0u8; MAX_FRAME];
         let len = valset(&SETUP_KEYS, &mut out).unwrap();
         assert_eq!(&out[..len], &SETUP_FRAME);
+    }
+
+    #[test]
+    fn encode_frames_a_payload() {
+        let mut out = [0u8; 16];
+        let len = encode(0x05, 0x01, &[0x06, 0x8A], &mut out).unwrap();
+        assert_eq!(&out[..len], &[
+            0xB5, 0x62, 0x05, 0x01, 0x02, 0x00, 0x06, 0x8A, 0x98, 0xC1
+        ]);
+        assert_eq!(
+            encode(0x05, 0x01, &[0x06, 0x8A], &mut [0u8; 9]),
+            Err(Error::BufferTooSmall)
+        );
     }
 
     #[test]
