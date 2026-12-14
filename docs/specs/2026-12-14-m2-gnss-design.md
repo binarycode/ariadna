@@ -118,6 +118,9 @@ dev-dependency for round-trip tests (section 4.11), never as a normal dependency
 | `satellites_used`    | count                                              | GGA, or the sum of the GSA lists if that is larger |
 | `satellites_in_view` | count                                              | GSV: the sum over the talkers (GP, GL, GA, GB, GQ) |
 
+NMEA 4.11 sends one GSV group for each talker and signal ID, so a talker can send several groups. Its count is the
+largest of its groups, and `satellites_in_view` sums these counts over the talkers.
+
 Each field except `fix` is an `Option`: a module without a fix still sends the time and the satellites in view.
 `core` has its own small date and time types. It does not expose the `chrono` types of the `nmea` crate.
 
@@ -159,15 +162,16 @@ The splitter holds its own small buffer, so an item may span several reads.
 - A real M10 rejects the whole `CFG-VALSET` if one key is unknown. So the key list below is final for M2: `core`, the
   chip's own copy and the encoder test frames all use it from the first task.
 
-Keys that M2 sets (IDs from the u-blox M10 SPG 5.10 interface description; the plan copies them from the document,
-and the tests use example frames from it):
+Keys that M2 sets. The IDs, types and values were checked against the u-blox M10 SPG 5.10 interface description
+(UBX-21035062, R03) on 2026-12-14. In it, `41` means NMEA 4.10 and `42` means NMEA 4.11. The document has no example
+`CFG-VALSET` bytes, so the tests use frames computed by hand from its layout.
 
 | Key                            | ID           | Value          |
 | ------------------------------ | ------------ | -------------- |
 | `CFG-UART1-BAUDRATE`           | `0x40520001` | 115200         |
 | `CFG-RATE-MEAS`                | `0x30210001` | 1000 (ms)      |
 | `CFG-RATE-NAV`                 | `0x30210002` | 1              |
-| `CFG-NMEA-PROTVER`             | `0x20930001` | 41 (NMEA 4.11) |
+| `CFG-NMEA-PROTVER`             | `0x20930001` | 42 (NMEA 4.11) |
 | `CFG-UART1INPROT-UBX`          | `0x10730001` | 1              |
 | `CFG-UART1OUTPROT-UBX`         | `0x10740001` | 1              |
 | `CFG-UART1OUTPROT-NMEA`        | `0x10740002` | 1              |
@@ -179,7 +183,8 @@ and the tests use example frames from it):
 | `CFG-MSGOUT-NMEA_ID_VTG_UART1` | `0x209100b1` | 0              |
 | `CFG-MSGOUT-NMEA_ID_GLL_UART1` | `0x209100ca` | 0              |
 
-The u-blox default output is RMC, VTG, GGA, GSA, GSV and GLL. M2 turns VTG and GLL off and GST on. GSV is the
+The u-blox defaults are 38400 baud, NMEA 4.11, 1 Hz, and the output RMC, VTG, GGA, GSA, GSV and GLL. M2 turns VTG
+and GLL off and GST on. GSV is the
 longest part of the burst; M5 can send it less often when power matters.
 
 ### 4.6 The link set-up
