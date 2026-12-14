@@ -52,6 +52,9 @@ struct Module {
     nmea: bool,
     /// A UBX NAV frame between the GGA and the first GSA.
     nav: bool,
+    /// A NAV-SAT frame larger than the splitter keeps, between the last GSA
+    /// and the first GSV.
+    nav_sat: bool,
     /// False: the module sends nothing.
     on: bool,
     /// Random bytes that fill each second instead of the output.
@@ -74,6 +77,7 @@ impl Module {
             answer: Answer::Ack,
             nmea: true,
             nav: false,
+            nav_sat: false,
             on: true,
             noise: false,
             ignore_baud_key: false,
@@ -141,6 +145,9 @@ impl Module {
                 let payload: Vec<u8> = (0..92).collect();
                 out.extend(ubx_frame(0x01, 0x07, &payload));
             }
+            if self.nav_sat && index == 4 {
+                out.extend(nav_sat());
+            }
         }
         self.corrupt_next_burst = false;
         out
@@ -200,6 +207,17 @@ fn ubx_frame(class: u8, id: u8, payload: &[u8]) -> Vec<u8> {
     frame.extend(payload);
     frame.extend(fletcher(&frame[2..]));
     frame
+}
+
+/// A UBX-NAV-SAT frame of 45 satellites (548 payload bytes), as a vendor may
+/// leave on. Its payload is full of `$` (`0x24`) and `\n` (`0x0A`).
+fn nav_sat() -> Vec<u8> {
+    let mut payload = vec![0x10, 0x27, 0x00, 0x00, 0x01, 45, 0x00, 0x00];
+    for sv in 0..45u8 {
+        payload.extend([sv % 7, 0x24, 0x0A, sv, 0x24, 0x00, 0x0D, 0x0A, 0x24, 0x31, 0x0A, 0x00]);
+    }
+    assert_eq!(payload.len(), 548);
+    ubx_frame(0x01, 0x35, &payload)
 }
 
 /// The key and value pairs of a `CFG-VALSET` frame with a valid checksum.
@@ -641,4 +659,27 @@ fn ubx_output_between_sentences_changes_nothing() {
         plain.link.counts().stream.items + bursts
     );
     with_nav.assert_clean();
+}
+
+#[test]
+fn large_vendor_ubx_frames_are_skipped_whole() {
+    // NAV-SAT from 3 s on, after the set-up: its payload makes no sentence and
+    // no bad checksum.
+    const ON_AT: u64 = 3_000;
+    let plain = run(Module::at(115_200), ON_AT + 10_000);
+    let mut with_sat = run(Module::at(115_200), ON_AT);
+    assert_eq!(with_sat.reports(), [Report::DataAt(115_200), Report::Configured]);
+    with_sat.module.nav_sat = true;
+    with_sat.run_for(10_000);
+    assert_eq!(with_sat.link.counts().streaming_bad_checksums, 0);
+    assert_eq!(with_sat.reports(), plain.reports());
+    let values = |h: &Harness| h.updates.iter().map(|&(_, update)| update).collect::<Vec<_>>();
+    assert!(values(&plain).len() >= 10);
+    assert_eq!(values(&with_sat), values(&plain));
+    with_sat.assert_clean();
+    let frames = with_sat.burst_ends.iter().filter(|&&end| end > ON_AT).count() as u32;
+    assert!(frames >= 9, "{frames} frames");
+    let (with_sat, plain) = (with_sat.link.counts().stream, plain.link.counts().stream);
+    assert_eq!(with_sat.items, plain.items);
+    assert_eq!(with_sat.skipped_bytes, plain.skipped_bytes + frames * (548 + 8));
 }

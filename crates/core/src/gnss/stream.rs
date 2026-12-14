@@ -5,6 +5,10 @@
 pub const MAX_SENTENCE: usize = 120;
 /// Largest UBX payload that the splitter accepts.
 pub const MAX_UBX_PAYLOAD: usize = 512;
+/// Largest UBX payload that the splitter skips whole, without looking for
+/// items in it. A larger length skips only the header, so a false `B5 62` in
+/// noise hides at most this many bytes.
+const MAX_SKIPPED_UBX_PAYLOAD: usize = 4096;
 
 const UBX_HEADER: usize = 6;
 const BUFFER: usize = UBX_HEADER + MAX_UBX_PAYLOAD + 2;
@@ -45,6 +49,10 @@ enum State {
     Idle,
     Nmea,
     Ubx,
+    /// The rest of a UBX frame too large to keep: `left` bytes to skip.
+    SkipUbx {
+        left: usize,
+    },
 }
 
 enum Done {
@@ -91,6 +99,15 @@ impl Splitter {
             }
             State::Nmea => self.nmea(byte),
             State::Ubx => self.ubx(byte),
+            State::SkipUbx { left } => {
+                self.skip(1);
+                self.state = if left > 1 {
+                    State::SkipUbx { left: left - 1 }
+                } else {
+                    State::Idle
+                };
+                None
+            }
         }?;
         self.counts.items += 1;
         match done {
@@ -180,6 +197,11 @@ impl Splitter {
         if payload_len > MAX_UBX_PAYLOAD {
             self.skip(UBX_HEADER);
             self.reset();
+            // A vendor frame (NAV-SAT, NAV-SIG, RXM) goes whole: its binary
+            // payload holds `$` and `\n`, which would make false sentences.
+            if payload_len <= MAX_SKIPPED_UBX_PAYLOAD {
+                self.state = State::SkipUbx { left: payload_len + 2 };
+            }
             return None;
         }
         if self.len < UBX_HEADER + payload_len + 2 {
@@ -363,10 +385,38 @@ mod tests {
 
     #[test]
     fn ubx_length_over_512_is_skipped() {
-        let bytes = [&[0xB5, 0x62, 0x06, 0x8A, 0x01, 0x02][..], GST].concat();
+        // A whole frame of 513 payload bytes whose payload holds `$` and `\n`:
+        // nothing in it is read as a sentence.
+        let mut frame = vec![0xB5, 0x62, 0x01, 0x35, 0x01, 0x02];
+        frame.extend((0..513).map(|i| [b'$', b'G', b'P', b',', b'\r', b'\n', 0x24, 0x0A][i % 8]));
+        let (mut a, mut b) = (0u8, 0u8);
+        for &x in &frame[2..] {
+            a = a.wrapping_add(x);
+            b = b.wrapping_add(a);
+        }
+        frame.extend([a, b]);
+        let bytes = [&frame[..], GST].concat();
         let (got, counts) = items(&bytes);
         assert_eq!(got, vec![gst_item()]);
-        assert_eq!(counts.skipped_bytes, 6);
+        assert_eq!(counts, StreamCounts {
+            items: 1,
+            bad_checksums: 0,
+            skipped_bytes: 6 + 513 + 2
+        });
+    }
+
+    #[test]
+    fn ubx_length_over_4096_skips_the_header_only() {
+        // `B5 62` in noise with a length of 4097: only the header goes, and
+        // the sentence right after it is found.
+        let bytes = [&[0xB5, 0x62, 0x06, 0x8A, 0x01, 0x10][..], GST].concat();
+        let (got, counts) = items(&bytes);
+        assert_eq!(got, vec![gst_item()]);
+        assert_eq!(counts, StreamCounts {
+            items: 1,
+            bad_checksums: 0,
+            skipped_bytes: 6
+        });
     }
 
     #[test]
