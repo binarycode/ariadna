@@ -133,6 +133,8 @@ feeds GPIO44:
 - A first fix outdoors: the time to the first fix, and the values on the screen against a phone.
 - The burst length at 115200 with the M2 sentences, for M5 (see [8.2](#82-gnss-during-sleep)).
 - That the delivered variant has the farad capacitor (hot start).
+- Vendor-saved UBX output with frames over 512 bytes gives no bad-checksum errors.
+- With the set-up rejected at a vendor rate above 1 Hz, the satellite counts stay right.
 
 Board results without a module (2026-12-14, flashed at commit `49ac5d5`, log read for 120 s): `boot ok` at 0.1 s,
 `display ok` at 0.8 s, one `gnss: no data` at 4.6 s and no second one, `position --:--:--` at 2.9 s and 7.9 s, `alive`
@@ -273,6 +275,9 @@ The GPX file on the SD card is the real record of the track. The track in memory
   first looks for the baud rate of the module (115200, 38400, 9600, in this order), then switches to 115200 and sets
   NMEA 4.11 (`CFG-NMEA-PROTVER` value 42). Each configuration step is idempotent, so a restart of the firmware is
   safe.
+- The GNSS task logs at error level only for a real fault, so a Wokwi run fails on it:
+  `gnss: bad checksum while streaming (N)` (lost bytes), `gnss: UART receive error: …`, `gnss: UART at N baud: …`
+  (the UART cannot run at the rate) and `gnss: UART send failed: …`. Its other lines are in the M2 plan.
 
 ### 5.5 Errors
 
@@ -382,6 +387,8 @@ when the module is silent), a dot while recording, and the clock. Its look is in
 - Each screen draws from a plain snapshot of the `App` state into any `embedded-graphics` `DrawTarget`.
 - Snapshot tests draw each screen to a PNG on the host and compare it with a reference image in the repo.
   `just ui::bless` updates the reference images.
+- The firmware logs `frame N ms` every 10 renders. From M2 it times the draw of the screen plus the flush. The 22 ms
+  in 2.1 is the flush alone.
 
 ## 8. Power
 
@@ -408,6 +415,11 @@ when the module is silent), a dot while recording, and the clock. Its look is in
   its burst is longer: the `gnss` chip sends 632 bytes (11 sentences), about 55 ms at 115200 baud, and 675 bytes
   (about 59 ms) before the set-up, with VTG and GLL on. The times are the bytes at 10 bits each, counted from the
   chip model. M5 revisits the wake time and measures the real burst.
+- These figures come from the chip's fixed sky of 14 satellites. A real sky is larger: the MAX-M10S capture in
+  `crates/core/tests/data/` (its output as captured: RMC, VTG, GGA, GSA, GSV, GLL and ZDA, about 25 satellites in
+  view) has 37,635 bytes in 32 s, about 1,180 bytes (1.18 KB) each second, so about 100 ms for each burst at 115200
+  baud. With the M2 sentences (no VTG, GLL or ZDA, plus GST) it is still about 1.1 KB and 96 ms. M5 starts from about
+  100 ms, not 55 ms.
 
 ### 8.3 Battery
 

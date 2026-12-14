@@ -16,7 +16,8 @@ ariadna/
 │   ├── map/                          later
 │   └── ui/                           ariadna-ui, no_std, depends on core (exists)
 ├── firmware/                         separate workspace, esp toolchain (exists)
-│   └── src/board/                    ST7796 driver, backlight (exists)
+│   ├── src/gnss.rs                   GNSS task: runs the `core` link on the UART (exists)
+│   └── src/board/                    ST7796 driver, backlight, GNSS UART in `gnss.rs` (exists)
 ├── tools/mapgen/                     later
 ├── wokwi/                            wokwi.toml, diagram.json, mod.just (exists)
 │   ├── chips/api/                    ariadna-wokwi-api, safe Wokwi chip API, wasm32 only (exists)

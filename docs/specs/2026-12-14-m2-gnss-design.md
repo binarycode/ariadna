@@ -134,6 +134,9 @@ splits the bytes into items:
   checksum.
 - Anything else is skipped. The splitter counts bad checksums and skipped bytes, and the firmware logs the counts
   when they change, at most every 10 s.
+- Added 2026-12-14 (final review): a UBX frame with a length of 513 to 4096 bytes is skipped whole (header, payload
+  and checksum count as skipped bytes), so the binary payload of a vendor message such as NAV-SAT makes no false
+  sentences. A larger length skips only its header.
 
 The splitter holds its own small buffer, so an item may span several reads.
 
