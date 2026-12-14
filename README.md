@@ -4,9 +4,20 @@ Ariadna is a handheld GPS navigator for hiking. It shows your position on an off
 a long time on one charge. The firmware is written in Rust with esp-hal and Embassy.
 
 The design is in [`docs/specs/2026-12-12-ariadna-v1-design.md`](docs/specs/2026-12-12-ariadna-v1-design.md). Work is
-split into milestones, and each one has a plan in [`docs/plans/`](docs/plans/). This repo is at milestone M1, the
-display: an own ST7796 driver, a status bar and a Wokwi chip that checks the screen. M0 was the foundation: the
-workspaces, the tooling, CI and a firmware that boots.
+split into milestones, and each one has a plan in [`docs/plans/`](docs/plans/). This repo is at milestone M2, GNSS. It has:
+
+- The Position screen (coordinates, altitude, accuracy, satellites, time, speed, course) and a status bar with the
+  fix, the satellites, the clock and `NO GNSS`. The display is an own ST7796 driver (M1).
+- GNSS on UART1 (GPIO43 and GPIO44): a protocol module in `core` and a task on a higher-priority executor. No GNSS
+  module has been tested on the board yet, so the checks that need one are on the pending list in
+  [section 2.2 of the design](docs/specs/2026-12-12-ariadna-v1-design.md). Without a module, the screen shows dashes
+  and `NO GNSS`.
+- The Wokwi `gnss` chip: a u-blox M10 that replays a recorded ride. Its controls are `speed` (1 to 20 track seconds for
+  each burst) and `signal` (0 silent, 1 no fix, 2 fix).
+- The Wokwi scenarios `display` and `position`.
+
+M0 was the foundation: the workspaces, the tooling, CI and a firmware that boots. Font notices are in
+[`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
 
 ## Hardware
 
@@ -21,7 +32,7 @@ workspaces, the tooling, CI and a firmware that boots.
 3. Install the toolchains: `just init`.
 4. Run the host tests: `just test`.
 5. Flash the board over USB: `just firmware::flash`.
-6. Run the headless boot test in Wokwi: `just wokwi::smoke`.
+6. Run the headless boot test in Wokwi: `just wokwi::smoke`. Wokwi runs fail on the text `ERROR` in the log.
 
 Without a shell, run a recipe as `devbox run -- just test`.
 
@@ -55,6 +66,7 @@ does not run Wokwi.
 | `just wokwi::build`        | Build the custom chips and the firmware      |
 | `just wokwi::smoke`        | Boot the firmware headless in Wokwi          |
 | `just wokwi::run SCENARIO` | Run `wokwi/scenarios/SCENARIO.yaml` in Wokwi |
+| `just wokwi::expect TEXT`  | Boot in Wokwi and wait for TEXT in the log   |
 
 See [AGENTS.md](AGENTS.md) for the layout and conventions.
 

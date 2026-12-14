@@ -95,24 +95,48 @@ This fact is not confirmed and a milestone must check it on the real board:
 The module is a **GEPRC GEP-M10** (decided 2026-12-13). Source:
 [GEPRC product page](https://geprc.com/product/gep-m10-series-gps-module/).
 
-| Item       | Value                                                                                                      |
-| ---------- | ---------------------------------------------------------------------------------------------------------- |
-| Receiver   | u-blox UBX-M10050 (M10 generation)                                                                         |
-| Supply     | 3.3 to 5 V (GEPRC), so it runs from the 3.3 V of the left Qwiic port                                       |
-| Link       | UART to GPIO43 and GPIO44 (left Qwiic port). A small adapter cable or soldering is necessary               |
-| Backup     | Farad capacitor and flash on the board (GEPRC). Check the exact variant before buying                      |
-| Protocol   | NMEA output, read with the `nmea` crate. UBX `CFG-VALSET` frames at boot set the output and the power mode |
-| Power save | u-blox cyclic tracking (`CFG-PM-OPERATEMODE` = 2, PSMCT) and on/off mode (1, PSMOO), set over UART         |
-| Compass    | A variant with a QMC5883L or IST8310 exists. v1 does not use it                                            |
-| Price      | About $19 to $26 on AliExpress                                                                             |
+| Item       | Value                                                                                                              |
+| ---------- | ------------------------------------------------------------------------------------------------------------------ |
+| Receiver   | u-blox UBX-M10050 (M10 generation)                                                                                 |
+| Supply     | 3.3 to 5 V (GEPRC), so it runs from the 3.3 V of the left Qwiic port                                               |
+| Link       | UART to GPIO43 and GPIO44 (left Qwiic port). A small adapter cable or soldering is necessary                       |
+| Backup     | Farad capacitor and flash on the board (GEPRC). Check the exact variant before buying                              |
+| Protocol   | NMEA output, read with the `nmea` crate. UBX `CFG-VALSET` frames, built by hand, set the output and the power mode |
+| Power save | u-blox cyclic tracking (`CFG-PM-OPERATEMODE` = 2, PSMCT) and on/off mode (1, PSMOO), set over UART                 |
+| Compass    | A variant with a QMC5883L or IST8310 exists. v1 does not use it                                                    |
+| Price      | About $19 to $26 on AliExpress                                                                                     |
 
 Requirements that drove the choice: it runs from 3.3 V without extra power hardware (the Beitian BE-880 needs 3.6 to
 5.5 V), it has a backup for hot starts, and it has documented power-save commands over the UART. Cheaper modules
 (ATGM336H, Quectel L76K) can only change the update rate or need a wake-up pin that the Qwiic port does not have.
 
-The `ublox` crate (0.10) has no `CFG-PM-*` keys, so the driver builds those `CFG-VALSET` frames itself
-(key `CFG-PM-OPERATEMODE` = `0x20d00001`). The firmware uses the module through the GNSS driver in
-[5.4](#54-gnss).
+The driver builds all `CFG-VALSET` frames itself, with one small encoder in `core` (M2 decided this on 2026-12-14; the
+`ublox` crate 0.10 has no `CFG-PM-*` keys, and its M10 support is unconfirmed). M5 adds the power keys (key
+`CFG-PM-OPERATEMODE` = `0x20d00001`) to the same encoder. The firmware uses the module through the GNSS driver in
+[5.4](#54-gnss). M2 wires the module to UART1 on GPIO43 (ESP32 TX) and GPIO44 (ESP32 RX), at 115200 baud after the
+set-up.
+
+Board checks that wait for the module (M2 design, section 4.12). The user has no USB-UART adapter, so no earlier test
+feeds GPIO44:
+
+- No lost bytes: with the module streaming at 115200 and the screen redrawn each second, the splitter counts no bad
+  checksums for 10 minutes. This is also the first time the GNSS task on the interrupt executor reads real data.
+- Critical sections in the main thread, such as blocking log writes, can delay the UART1 interrupt. The reads use
+  64-byte chunks, which leave about 5.6 ms before the RX FIFO overflows at 115200. Check that no bytes are lost while
+  the main task logs and draws.
+- The wiring and the pin order on the left Qwiic port (module TX to GPIO44).
+- The baud rate of the GEP-M10 as delivered, and whether its NMEA output is on.
+- The talker IDs, the NMEA version, and that GST and GSV come.
+- `ACK-ACK` for the set-up frame, and where the `ACK` of the baud change comes.
+- The boot ROM of the ESP32-S3 writes its log on GPIO43 at each reset, so the module receives some garbage. Check that
+  the module ignores it.
+- A first fix outdoors: the time to the first fix, and the values on the screen against a phone.
+- The burst length at 115200 with the M2 sentences, for M5 (see [8.2](#82-gnss-during-sleep)).
+- That the delivered variant has the farad capacitor (hot start).
+
+Board results without a module (2026-12-14, flashed at commit `49ac5d5`, log read for 120 s): `boot ok` at 0.1 s,
+`display ok` at 0.8 s, one `gnss: no data` at 4.6 s and no second one, `position --:--:--` at 2.9 s and 7.9 s, `alive`
+every 10 s, and no `ERROR`, panic or restart. The user's look at the screen is still to come.
 
 ## 3. Repository layout
 
@@ -175,7 +199,7 @@ Starting versions, as of 2026-12-12. Milestone M0 checks them and pins them.
 | SD card          | `embedded-sdmmc` 0.10 (FAT16 and FAT32, blocking)                                                      |
 | Settings storage | `sequential-storage` 8 on a `FlashRegion` from `esp-bootloader-esp-idf` 0.7                            |
 | NMEA             | `nmea` 0.8 with default features off                                                                   |
-| UBX (if u-blox)  | `ublox` 0.10, plus hand-built frames for the CFG-PM keys that the crate lacks                          |
+| UBX              | All frames built by hand in `core` (decided in M2, see the M2 design). No `ublox` crate                |
 | PNG              | `minipng` (no_std, decodes into a caller buffer)                                                       |
 | Errors           | an error enum for each crate. No `anyhow` in `no_std` crates                                           |
 | Toolchain        | `espup` 0.19 (Xtensa Rust 1.100), `espflash` 4.7, `probe-rs-tools` 0.32                                |
@@ -200,8 +224,8 @@ impl App {
 
 `App` does no input or output. `Event` covers GNSS updates, button edges, battery readings, timer ticks, results of
 storage requests and faults. `Effects` covers rendering, storage requests (append track points, load a route, save
-waypoints and settings), GNSS commands (power profile, rate) and power-level changes. The exact types come from the
-M2 and M3 plans.
+waypoints and settings), GNSS commands (power profile, rate) and power-level changes. M2 adds the first two: `Event::Gnss` and
+`Event::Tick` in, `Effects { render }` out. The rest comes from the M3 plan and later ones.
 
 ### 5.2 Tasks
 
@@ -240,11 +264,15 @@ The GPX file on the SD card is the real record of the track. The track in memory
 
 - The board code has one GNSS link: UART1 on GPIO43 and GPIO44, for the GEP-M10 (see [2.2](#22-gnss-module)).
 - A protocol module in `core` parses the stream (NMEA, and UBX for a u-blox module) into one `GnssUpdate` type:
-  position, altitude, speed, course, accuracy, satellites, fix type and UTC time.
+  position, altitude, speed, course, accuracy, satellites, fix type and UTC time. It uses the sentences RMC, GGA, GSA,
+  GSV and GST. The accuracy comes from GST (the root of the squared latitude and longitude deviations). VTG and GLL are
+  switched off.
 - The driver maps a general power profile to the commands of the module: `Full`, `Cyclic(period)` and
   `OnOff(period)`. A module without documented power commands supports `Full` only.
-- At start, the driver sets the output to the sentences that `core` needs and, for a UART link, sets 115200 baud.
-  Each configuration step is idempotent, so a restart of the firmware is safe.
+- At start, the driver sets the output to the sentences that `core` needs and, for a UART link, sets 115200 baud. It
+  first looks for the baud rate of the module (115200, 38400, 9600, in this order), then switches to 115200 and sets
+  NMEA 4.11 (`CFG-NMEA-PROTVER` value 42). Each configuration step is idempotent, so a restart of the firmware is
+  safe.
 
 ### 5.5 Errors
 
@@ -318,7 +346,7 @@ Every map shows "© OpenStreetMap contributors": on the About screen, and in sma
 
 ### 7.1 Screens
 
-A status bar is on top of every screen: battery level or charging state, GNSS fix state and satellite count, a dot
+A status bar is on top of every screen: battery level or charging state, GNSS fix state and satellite count (`NO GNSS` when the module is silent), a dot
 while recording, and the clock. Its look is in the M1 design, section 4.5.
 
 | Screen   | Contents                                                                                                                                                                              |
@@ -376,7 +404,8 @@ while recording, and the clock. Its look is in the M1 design, section 4.5.
   and the ESP32 would read it on a timer.)
 - UART link: the ESP32-S3 loses the first bytes when UART data wakes it from light sleep. The firmware learns the time
   of the burst that the module sends each second. It wakes about 50 ms before the burst and holds a wake lock until
-  the burst ends. With only RMC and GGA at 115200 baud, a burst takes about 15 ms.
+  the burst ends. With only RMC and GGA at 115200 baud, a burst takes about 15 ms. M2 also sets GSA, GSV and GST, so its burst is
+  longer (about 65 ms in the `gnss` chip); M5 revisits the wake time and measures the real burst.
 
 ### 8.3 Battery
 
@@ -408,7 +437,7 @@ while recording, and the clock. Its look is in the M1 design, section 4.5.
 | Chip     | Behavior                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `st7796` | SPI device with DC pin and a 222 × 480 framebuffer. It implements the commands that the firmware driver sends (SWRESET, SLPIN, SLPOUT, MADCTL, COLMOD, INVON, CASET, RASET with the offset, RAMWR, DISPON, DISPOFF). It also accepts LilyGO's vendor commands and ignores their data. It models inversion (colours inverted without INVON) and the BGR bit. The image dims when the backlight pin stays low for more than 3 ms. |
-| `gnss`   | Replays a GPX track that is built into the chip as NMEA over UART, like the GEP-M10. It answers UBX `CFG-VALSET` frames with `ACK-ACK`. Slider controls set the speed and switch the signal off. It accepts the configuration commands of the firmware.                                                                                                                                                                         |
+| `gnss`   | Replays a GPX track that is built into the chip (the Morning Ride, heart rate removed) as NMEA over UART at a fixed 115200 baud, like a u-blox M10. It answers `CFG-VALSET` frames with `ACK-ACK` for the 14 keys that the firmware sets and with `ACK-NAK` (nothing applied) for any other key. Slider controls: `speed` (1 to 20 track seconds for each burst) and `signal` (0 silent, 1 no fix, 2 fix).                      |
 | `sy6970` | I2C device at 0x6A with the registers in 2.1. Slider controls set the battery voltage and switch USB power on and off.                                                                                                                                                                                                                                                                                                          |
 
 - Touch cannot be simulated: Wokwi does not send pointer input to custom chips.

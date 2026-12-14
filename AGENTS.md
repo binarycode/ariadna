@@ -12,16 +12,18 @@ ariadna/
 ├── Cargo.toml, rust-toolchain.toml   root workspace, stable Rust 1.100.0
 ├── crates/
 │   ├── core/                         ariadna-core, no_std (exists)
+│   │   └── tests/data/               recorded NMEA logs, with their sources and licences
 │   ├── map/                          later
-│   └── ui/                           ariadna-ui, no_std (exists)
+│   └── ui/                           ariadna-ui, no_std, depends on core (exists)
 ├── firmware/                         separate workspace, esp toolchain (exists)
 │   └── src/board/                    ST7796 driver, backlight (exists)
 ├── tools/mapgen/                     later
 ├── wokwi/                            wokwi.toml, diagram.json, mod.just (exists)
 │   ├── chips/api/                    ariadna-wokwi-api, safe Wokwi chip API, wasm32 only (exists)
 │   ├── chips/st7796/                 ariadna-chip-st7796, the display chip (exists)
+│   ├── chips/gnss/                   ariadna-chip-gnss, the GNSS module chip (exists)
 │   ├── scenarios/                    wokwi-cli scenario files (exists)
-│   ├── chips/gnss/, chips/sy6970/    later
+│   ├── chips/sy6970/                 later
 │   └── sdcard/                       later
 ├── docs/specs/, docs/plans/          design and one plan per milestone
 ├── devbox.json, justfile, treefmt.toml, rustfmt.toml
@@ -66,7 +68,11 @@ Run all commands from the repo root.
 | `just wokwi::chips`        | Build the custom chips to `wokwi/build`                                                |
 | `just wokwi::build`        | Build the custom chips and the firmware                                                |
 | `just wokwi::smoke`        | Boot the firmware in Wokwi. Token: `WOKWI_CLI_TOKEN`, else the bws `wokwi-cli-token`   |
-| `just wokwi::run SCENARIO` | Run `wokwi/scenarios/SCENARIO.yaml` in Wokwi, e.g. `display`. Token as for `smoke`     |
+| `just wokwi::run SCENARIO` | Run `wokwi/scenarios/SCENARIO.yaml` in Wokwi, e.g. `position`. Token as for `smoke`    |
+| `just wokwi::expect TEXT`  | Boot in Wokwi and wait for TEXT in the log. Token as for `smoke`                       |
+
+`just wokwi::smoke`, `run` and `expect` fail when the log has the text `ERROR`. Panics log at error level, so they
+fail too. Only real faults may use `log::error!`. Every Wokwi run spends minutes of the plan.
 
 CI is `.github/workflows/ci.yaml`. Run `just fmt`, `just check` and `just test` before you commit.
 
