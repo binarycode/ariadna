@@ -3,6 +3,8 @@ use std::io::BufWriter;
 use std::path::Path;
 
 use ariadna_core::app::GnssState;
+use ariadna_core::app::Menu;
+use ariadna_core::app::Screen;
 use ariadna_core::app::Snapshot;
 use ariadna_core::gnss::Date;
 use ariadna_core::gnss::Fix as GnssFix;
@@ -12,7 +14,10 @@ use ariadna_core::gnss::Merger;
 use ariadna_core::gnss::Position;
 use ariadna_core::gnss::Splitter;
 use ariadna_core::gnss::TimeOfDay;
+use ariadna_core::settings::Brightness;
 use ariadna_core::settings::CoordinateFormat;
+use ariadna_core::settings::ScreenTimeout;
+use ariadna_core::settings::SettingKey;
 use ariadna_core::settings::Settings;
 use ariadna_core::settings::TimeOffset;
 use ariadna_core::settings::Units;
@@ -27,6 +32,7 @@ use ariadna_ui::StatusBar;
 use ariadna_ui::buffer_len;
 use ariadna_ui::draw_display_test;
 use ariadna_ui::draw_position;
+use ariadna_ui::draw_screen;
 use embedded_graphics::pixelcolor::Rgb565;
 use embedded_graphics::pixelcolor::Rgb888;
 use embedded_graphics::prelude::*;
@@ -296,4 +302,109 @@ fn position_widest() {
         }),
         ..Snapshot::START
     });
+}
+
+fn check_screen(name: &str, snapshot: Snapshot) {
+    let mut bytes = vec![0xAA; buffer_len(SCREEN_WIDTH, SCREEN_HEIGHT)];
+    let mut frame = Framebuffer::new(&mut bytes, SCREEN_WIDTH, SCREEN_HEIGHT).expect("frame size");
+    draw_screen(&mut frame, &snapshot, "0.1.0").expect("draw screen");
+    assert_snapshot(name, &frame);
+}
+
+fn ride(screen: Screen) -> Snapshot {
+    Snapshot {
+        gnss: GnssState::Receiving,
+        last: Some(ride_update()),
+        screen,
+        ..Snapshot::START
+    }
+}
+
+#[test]
+fn settings_ride() {
+    check_screen("settings_ride", ride(Screen::Settings));
+}
+
+#[test]
+fn settings_about_row() {
+    check_screen("settings_about_row", Snapshot {
+        settings_row: 5,
+        settings: Settings {
+            coordinates: CoordinateFormat::Dms,
+            units: Units::Imperial,
+            time_offset: TimeOffset::from_minutes(120).expect("a valid offset"),
+            brightness: Brightness::from_level(12).expect("a valid level"),
+            screen_timeout: ScreenTimeout::Never,
+        },
+        ..ride(Screen::Settings)
+    });
+}
+
+#[test]
+fn menu_time_offset_ride() {
+    check_screen("menu_time_offset_ride", Snapshot {
+        menu: Some(Menu::Values {
+            key: SettingKey::TimeOffset,
+            highlight: 49,
+        }),
+        ..ride(Screen::Settings)
+    });
+}
+
+#[test]
+fn menu_brightness() {
+    check_screen("menu_brightness", Snapshot {
+        menu: Some(Menu::Values {
+            key: SettingKey::Brightness,
+            highlight: 11,
+        }),
+        settings: Settings {
+            brightness: Brightness::from_level(12).expect("a valid level"),
+            ..Settings::DEFAULT
+        },
+        ..ride(Screen::Settings)
+    });
+}
+
+#[test]
+fn menu_coordinates() {
+    check_screen("menu_coordinates", Snapshot {
+        menu: Some(Menu::Values {
+            key: SettingKey::Coordinates,
+            highlight: 0,
+        }),
+        settings: Settings {
+            coordinates: CoordinateFormat::Utm,
+            ..Settings::DEFAULT
+        },
+        ..ride(Screen::Settings)
+    });
+}
+
+#[test]
+fn about() {
+    check_screen("about", Snapshot {
+        menu: Some(Menu::About),
+        ..ride(Screen::Settings)
+    });
+}
+
+#[test]
+fn map_placeholder() {
+    check_screen("map_placeholder", ride(Screen::Map));
+}
+
+#[test]
+fn trip_placeholder() {
+    check_screen("trip_placeholder", ride(Screen::Trip));
+}
+
+#[test]
+fn navigate_placeholder() {
+    check_screen("navigate_placeholder", ride(Screen::Navigate));
+}
+
+#[test]
+fn draw_screen_position_is_position_ride() {
+    check_screen("position_ride", ride(Screen::Position));
 }

@@ -30,7 +30,7 @@ use crate::colors;
 use crate::fonts;
 
 /// Left and right margin of the texts and the rules.
-const MARGIN: i32 = 8;
+pub(crate) const MARGIN: i32 = 8;
 /// Between a value and its unit.
 const UNIT_GAP: i32 = 6;
 /// Baselines of the latitude and the longitude.
@@ -41,10 +41,10 @@ const NO_DATA_BASELINE: i32 = (COORDINATE_BASELINES[0] + COORDINATE_BASELINES[1]
 const RULE_Y: i32 = 101;
 /// The seven rows fill the screen below the rule: 102 + 7 × 54 = 480.
 const FIRST_ROW_TOP: i32 = 102;
-const ROW_HEIGHT: i32 = 54;
+pub(crate) const ROW_HEIGHT: i32 = 54;
 /// From the top of a row to the baseline of its texts. The value digits
 /// (15 px) sit in the middle of the row above its rule.
-const ROW_BASELINE: i32 = 34;
+pub(crate) const ROW_BASELINE: i32 = 34;
 /// Below this speed the course is noise.
 const MIN_COURSE_SPEED_KMH: f32 = 1.0;
 
@@ -301,13 +301,13 @@ fn coordinate_font(format: CoordinateFormat) -> &'static FontRenderer {
     }
 }
 
-fn text_width(font: &FontRenderer, text: &str) -> i32 {
+pub(crate) fn text_width(font: &FontRenderer, text: &str) -> i32 {
     font.get_rendered_dimensions(text, Point::zero(), VerticalPosition::Baseline)
         .map(|dimensions| dimensions.advance.x)
         .unwrap_or(0)
 }
 
-fn draw_text<D: DrawTarget<Color = Rgb565>>(
+pub(crate) fn draw_text<D: DrawTarget<Color = Rgb565>>(
     target: &mut D,
     font: &FontRenderer,
     text: &str,
@@ -326,7 +326,7 @@ fn draw_text<D: DrawTarget<Color = Rgb565>>(
 }
 
 /// A 1 px horizontal line between the margins.
-fn draw_rule<D: DrawTarget<Color = Rgb565>>(
+pub(crate) fn draw_rule<D: DrawTarget<Color = Rgb565>>(
     target: &mut D,
     y: i32,
     width: i32,
@@ -429,13 +429,18 @@ fn accuracy_feet_text(accuracy_m: f32) -> String {
 
 /// `TIME UTC`, or `TIME UTC+02:00` with the offset.
 fn time_label(offset: TimeOffset) -> String {
-    let minutes = offset.minutes();
-    if minutes == 0 {
+    if offset.minutes() == 0 {
         return String::from("TIME UTC");
     }
+    format!("TIME {}", offset_text(offset))
+}
+
+/// `UTC+02:00`, `UTC-05:30`, `UTC+00:00`.
+pub(crate) fn offset_text(offset: TimeOffset) -> String {
+    let minutes = offset.minutes();
     let sign = if minutes < 0 { '-' } else { '+' };
     let minutes = minutes.unsigned_abs();
-    format!("TIME UTC{sign}{:02}:{:02}", minutes / 60, minutes % 60)
+    format!("UTC{sign}{:02}:{:02}", minutes / 60, minutes % 60)
 }
 
 /// Whole metres from -999 to 9999; the unit is drawn apart.
