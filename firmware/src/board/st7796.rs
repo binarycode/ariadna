@@ -152,6 +152,7 @@ impl St7796 {
         self.command(RAMWR, frame.as_bytes()).await
     }
 
+    #[expect(dead_code, reason = "M1 tested it at start-up; M5 (power save) uses it")]
     pub async fn sleep(&mut self) -> Result<(), Error> {
         self.command(DISPOFF, &[]).await?;
         self.command(SLPIN, &[]).await?;
@@ -159,6 +160,7 @@ impl St7796 {
         Ok(())
     }
 
+    #[expect(dead_code, reason = "M1 tested it at start-up; M5 (power save) uses it")]
     pub async fn wake(&mut self) -> Result<(), Error> {
         self.command(SLPOUT, &[]).await?;
         Timer::after_millis(SLEEP_WAIT_MS).await;

@@ -14,6 +14,9 @@ build: chips
 # Boot the firmware in Wokwi and wait for "boot ok". Token: WOKWI_CLI_TOKEN or bws
 smoke: (cli "--timeout" "30000" "--expect-text" "boot ok" "--fail-text" "boot failed")
 
+# Boot in Wokwi and wait for TEXT in the log (spends Wokwi minutes)
+expect TEXT: (cli "--timeout" "40000" "--expect-text" TEXT "--fail-text" "ERROR")
+
 # Run a Wokwi scenario from wokwi/scenarios (spends Wokwi minutes)
 run SCENARIO: (cli "--timeout" "60000" "--fail-text" "= PANIC =" "--scenario" ("scenarios/" + SCENARIO + ".yaml"))
 

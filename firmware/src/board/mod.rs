@@ -1,6 +1,7 @@
 //! The hardware of the LilyGO T-Display S3 Pro.
 
 pub mod backlight;
+pub mod gnss;
 pub mod st7796;
 
 use core::alloc::Layout;
@@ -11,6 +12,7 @@ use ariadna_ui::SCREEN_WIDTH;
 use ariadna_ui::buffer_len;
 pub use backlight::Backlight;
 use esp_alloc::MemoryCapability;
+pub use gnss::GnssUart;
 pub use st7796::St7796;
 
 /// The alignment of the framebuffer: one PSRAM cache line and DMA block.

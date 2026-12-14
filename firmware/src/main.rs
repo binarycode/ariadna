@@ -4,6 +4,7 @@
 extern crate alloc;
 
 mod board;
+mod gnss;
 mod logging;
 
 use ariadna_ui::Framebuffer;
@@ -11,8 +12,8 @@ use ariadna_ui::SCREEN_HEIGHT;
 use ariadna_ui::SCREEN_WIDTH;
 use ariadna_ui::draw_display_test;
 use board::Backlight;
+use board::GnssUart;
 use board::St7796;
-use board::backlight::MAX_LEVEL;
 use board::st7796::SPI_FREQUENCY_MHZ;
 use embassy_executor::Spawner;
 use embassy_time::Duration;
@@ -24,6 +25,7 @@ use esp_hal::clock::CpuClock;
 use esp_hal::gpio::Level;
 use esp_hal::gpio::Output;
 use esp_hal::gpio::OutputConfig;
+use esp_hal::interrupt::Priority;
 use esp_hal::psram::Psram;
 use esp_hal::psram::PsramConfig;
 use esp_hal::psram::PsramMode;
@@ -33,14 +35,23 @@ use esp_hal::spi::master::Config;
 use esp_hal::spi::master::Spi;
 use esp_hal::time::Rate;
 use esp_hal::timer::timg::TimerGroup;
+use esp_rtos::embassy::InterruptExecutor;
+use static_cell::StaticCell;
 
 esp_bootloader_esp_idf::esp_app_desc!();
 
 const MIN_FREE_HEAP: usize = 8_000_000;
-const BRIGHTNESS_STEP: Duration = Duration::from_millis(300);
-const SLEEP_TEST: Duration = Duration::from_secs(2);
+/// How long the display test screen stays after `display ok`, so that the M1
+/// Wokwi scenario still finds it.
+const DISPLAY_TEST_HOLD: Duration = Duration::from_secs(2);
 const FRAME_PERIOD: Duration = Duration::from_secs(1);
 const FRAMES_PER_LOG: u32 = 10;
+
+/// The executor of the GNSS task: software interrupt 2 at priority 2, above
+/// the main task. esp-hal keeps software interrupts 0 and 1 for its
+/// inter-processor calls, and esp-rtos switches tasks on the CPU's own
+/// software interrupt.
+static GNSS_EXECUTOR: StaticCell<InterruptExecutor<2>> = StaticCell::new();
 
 #[embassy_executor::task]
 async fn heartbeat() {
@@ -83,6 +94,12 @@ async fn main(spawner: Spawner) -> ! {
     esp_rtos::start(TimerGroup::new(peripherals.TIMG0).timer0);
     spawner.spawn(heartbeat().expect("spawn heartbeat"));
 
+    let gnss_uart = GnssUart::new(peripherals.UART1, peripherals.GPIO43, peripherals.GPIO44);
+    GNSS_EXECUTOR
+        .init(InterruptExecutor::new(peripherals.FROM_CPU_INTR2))
+        .start(Priority::Priority2)
+        .spawn(gnss::run(gnss_uart).expect("spawn gnss"));
+
     let spi = Spi::new(
         peripherals.SPI2,
         Config::default()
@@ -108,29 +125,18 @@ async fn main(spawner: Spawner) -> ! {
     display.flush(&frame).await.expect("display first frame");
     backlight.on();
     log::info!("display: SPI {SPI_FREQUENCY_MHZ} MHz");
-
-    for level in (1..=MAX_LEVEL).rev().chain(2..=MAX_LEVEL) {
-        backlight.set_level(level);
-        log::info!("backlight level {level}");
-        Timer::after(BRIGHTNESS_STEP).await;
-    }
-
-    backlight.off().await;
-    display.sleep().await.expect("display sleep");
-    log::info!("display sleep");
-    Timer::after(SLEEP_TEST).await;
-    display.wake().await.expect("display wake");
-    display.flush(&frame).await.expect("display frame after wake");
-    backlight.on();
-    log::info!("display wake");
-
     log::info!("display ok");
+    Timer::after(DISPLAY_TEST_HOLD).await;
 
     // The test screen is redrawn each second only to measure the flush.
     let mut ticker = Ticker::every(FRAME_PERIOD);
     let mut frames: u32 = 0;
     loop {
         ticker.next().await;
+        // Temporary, until the main loop runs the app.
+        while let Ok(update) = gnss::UPDATES.try_receive() {
+            log::info!("gnss update {:?}", update.time);
+        }
         if let Err(error) = draw_display_test(&mut frame) {
             log::error!("display test screen failed: {error:?}");
         }
