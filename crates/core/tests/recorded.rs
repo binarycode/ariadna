@@ -13,13 +13,14 @@ use ariadna_core::gnss::Splitter;
 struct Replay {
     updates: Vec<GnssUpdate>,
     bad_checksums: u32,
+    rejected: u32,
     /// Seconds of log: a log at 1 Hz holds one RMC for each second.
     seconds: usize,
 }
 
 /// Feeds the log line by line, each line ending in `\r\n` as the module sends
-/// it. The burst ends after each GST, the last sentence of a burst of the
-/// configured module, and at the end of the log.
+/// it. The burst ends before each RMC, the first sentence of a u-blox burst,
+/// and at the end of the log: this suits logs with and without GST.
 fn replay(log: &[u8]) -> Replay {
     let mut splitter = Splitter::new();
     let mut merger = Merger::new();
@@ -31,20 +32,18 @@ fn replay(log: &[u8]) -> Replay {
             let Some(Item::Nmea(sentence)) = splitter.push(byte) else {
                 continue;
             };
-            let kind = sentence.get(3..6);
-            if kind == Some(b"RMC") {
+            if sentence.get(3..6) == Some(b"RMC") {
                 seconds += 1;
-            }
-            updates.extend(merger.sentence(sentence));
-            if kind == Some(b"GST") {
                 updates.extend(merger.end_of_burst());
             }
+            updates.extend(merger.sentence(sentence));
         }
     }
     updates.extend(merger.end_of_burst());
     Replay {
         updates,
         bad_checksums: splitter.counts().bad_checksums,
+        rejected: merger.rejected(),
         seconds,
     }
 }
@@ -61,6 +60,13 @@ fn recorded_logs_parse_cleanly() {
         logs += 1;
         let name = path.display();
         let replay = replay(&fs::read(&path).expect("log"));
+        println!(
+            "{name}: {} s, {} updates, {} bad checksums, {} rejected sentences",
+            replay.seconds,
+            replay.updates.len(),
+            replay.bad_checksums,
+            replay.rejected
+        );
         assert_eq!(replay.bad_checksums, 0, "{name}: bad checksums");
         assert!(replay.seconds > 0, "{name}: no RMC");
         // At least one update for each 1.5 s of log.
@@ -77,6 +83,10 @@ fn recorded_logs_parse_cleanly() {
                     .unwrap_or_else(|| panic!("{name}: fix without position {update:?}"));
                 assert!(position.latitude.abs() <= 90.0, "{name}: {update:?}");
                 assert!(position.longitude.abs() <= 180.0, "{name}: {update:?}");
+                assert!(
+                    update.satellites_in_view.is_some(),
+                    "{name}: fix without satellites in view {update:?}"
+                );
             }
             if let (Some(used), Some(in_view)) = (update.satellites_used, update.satellites_in_view) {
                 assert!(used <= in_view, "{name}: {update:?}");

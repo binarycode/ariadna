@@ -10,6 +10,7 @@ excludes = [
   "firmware/Cargo.lock",
   "devbox.lock",
   "LICENSE",
+  "crates/core/tests/data/LICENSE-APACHE-2.0",
 ]
 
 [formatter.just]
