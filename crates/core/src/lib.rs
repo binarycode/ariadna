@@ -2,9 +2,11 @@
 
 pub mod app;
 pub mod crlf;
+pub mod geo;
 pub mod gnss;
 pub mod settings;
 pub mod time;
+pub mod units;
 
 use core::fmt;
 
