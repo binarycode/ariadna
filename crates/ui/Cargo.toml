@@ -8,6 +8,7 @@ authors.workspace = true
 repository.workspace = true
 
 [dependencies]
+ariadna-core = { path = "../core" }
 embedded-graphics = "0.8.2"
 u8g2-fonts = "0.9.1"
 

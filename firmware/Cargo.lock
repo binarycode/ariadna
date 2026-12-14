@@ -58,6 +58,7 @@ dependencies = [
 name = "ariadna-ui"
 version = "0.1.0"
 dependencies = [
+ "ariadna-core",
  "embedded-graphics",
  "u8g2-fonts",
 ]

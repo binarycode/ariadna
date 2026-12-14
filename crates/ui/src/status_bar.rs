@@ -1,6 +1,10 @@
 use alloc::format;
 use alloc::string::String;
 
+use ariadna_core::app::GnssState;
+use ariadna_core::app::Snapshot;
+use ariadna_core::gnss::Fix as GnssFix;
+use ariadna_core::gnss::TimeOfDay;
 use embedded_graphics::pixelcolor::Rgb565;
 use embedded_graphics::prelude::*;
 use embedded_graphics::primitives::Circle;
@@ -9,6 +13,7 @@ use embedded_graphics::primitives::Rectangle;
 use u8g2_fonts::types::FontColor;
 use u8g2_fonts::types::VerticalPosition;
 
+use crate::DrawError;
 use crate::colors;
 use crate::fonts;
 
@@ -20,26 +25,12 @@ const DOT_GAP: i32 = 4;
 const CENTER_ROW: i32 = STATUS_BAR_HEIGHT as i32 / 2;
 
 #[derive(Debug)]
-pub enum DrawError<E> {
-    Target(E),
-    Font,
-}
-
-impl<E> From<u8g2_fonts::Error<E>> for DrawError<E> {
-    fn from(error: u8g2_fonts::Error<E>) -> Self {
-        match error {
-            u8g2_fonts::Error::DisplayError(e) => Self::Target(e),
-            _ => Self::Font,
-        }
-    }
-}
-
-#[derive(Debug)]
 #[derive(Clone)]
 #[derive(Copy)]
 #[derive(PartialEq)]
 pub enum Fix {
     None,
+    NoGnss,
     TwoD,
     ThreeD,
 }
@@ -49,8 +40,35 @@ pub enum Fix {
 #[derive(Copy)]
 #[derive(PartialEq)]
 pub struct Clock {
-    pub hours: u8,
-    pub minutes: u8,
+    hours: u8,
+    minutes: u8,
+}
+
+impl Clock {
+    pub fn new(hours: u8, minutes: u8) -> Option<Clock> {
+        if hours < 24 && minutes < 60 {
+            Some(Clock { hours, minutes })
+        } else {
+            None
+        }
+    }
+
+    pub fn hours(&self) -> u8 {
+        self.hours
+    }
+
+    pub fn minutes(&self) -> u8 {
+        self.minutes
+    }
+}
+
+impl From<TimeOfDay> for Clock {
+    fn from(time: TimeOfDay) -> Clock {
+        Clock {
+            hours: time.hours(),
+            minutes: time.minutes(),
+        }
+    }
 }
 
 #[derive(Debug)]
@@ -94,6 +112,33 @@ impl StatusBar {
         clock: None,
         battery: Battery::Unknown,
     };
+
+    pub fn from_snapshot(snapshot: &Snapshot) -> StatusBar {
+        let (fix, satellites) = if snapshot.gnss == GnssState::Silent {
+            (Fix::NoGnss, 0)
+        } else {
+            match snapshot.last {
+                Some(update) => match update.fix {
+                    GnssFix::ThreeD => (Fix::ThreeD, update.satellites_used.unwrap_or(0)),
+                    GnssFix::TwoD => (Fix::TwoD, update.satellites_used.unwrap_or(0)),
+                    GnssFix::NoFix => (Fix::None, update.satellites_in_view.unwrap_or(0)),
+                },
+                None => (Fix::None, 0),
+            }
+        };
+        let clock = match snapshot.gnss {
+            GnssState::Silent => None,
+            _ => snapshot.last.and_then(|update| update.time).map(Clock::from),
+        };
+
+        StatusBar {
+            fix,
+            satellites,
+            recording: false,
+            clock,
+            battery: Battery::Unknown,
+        }
+    }
 
     pub fn layout(&self, width: u32) -> StatusBarLayout {
         let width = width as i32;
@@ -179,6 +224,7 @@ fn draw_text<D: DrawTarget<Color = Rgb565>>(
 fn fix_text(fix: Fix, satellites: u8) -> String {
     let satellites = satellites.min(99);
     match fix {
+        Fix::NoGnss => String::from("NO GNSS"),
         Fix::ThreeD => format!("3D {satellites}"),
         Fix::TwoD => format!("2D {satellites}"),
         Fix::None => format!("NO FIX {satellites}"),
@@ -189,7 +235,7 @@ fn fix_color(fix: Fix) -> Rgb565 {
     match fix {
         Fix::ThreeD => colors::FIX_3D,
         Fix::TwoD => colors::FIX_2D,
-        Fix::None => colors::FIX_NONE,
+        Fix::None | Fix::NoGnss => colors::FIX_NONE,
     }
 }
 
@@ -210,13 +256,15 @@ fn battery_color(battery: Battery) -> Rgb565 {
 
 fn clock_text(clock: Option<Clock>) -> String {
     match clock {
-        Some(Clock { hours, minutes }) => format!("{hours:02}:{minutes:02}"),
+        Some(clock) => format!("{:02}:{:02}", clock.hours, clock.minutes),
         None => String::from("--:--"),
     }
 }
 
 #[cfg(test)]
 mod tests {
+    use ariadna_core::gnss::GnssUpdate;
+
     use super::*;
 
     #[test]
@@ -252,8 +300,58 @@ mod tests {
 
     #[test]
     fn clock_text_pads_or_shows_dashes() {
-        assert_eq!(clock_text(Some(Clock { hours: 9, minutes: 5 })), "09:05");
+        assert_eq!(clock_text(Clock::new(9, 5)), "09:05");
         assert_eq!(clock_text(None), "--:--");
+    }
+
+    #[test]
+    fn clock_rejects_out_of_range() {
+        assert_eq!(Clock::new(24, 0), None);
+        assert_eq!(Clock::new(0, 60), None);
+        assert!(Clock::new(23, 59).is_some());
+    }
+
+    #[test]
+    fn no_gnss_text() {
+        assert_eq!(fix_text(Fix::NoGnss, 9), "NO GNSS");
+    }
+
+    fn update(fix: GnssFix, time: Option<TimeOfDay>) -> GnssUpdate {
+        GnssUpdate {
+            date: None,
+            time,
+            fix,
+            position: None,
+            altitude_m: None,
+            speed_mps: None,
+            course_deg: None,
+            accuracy_m: None,
+            satellites_used: Some(7),
+            satellites_in_view: Some(11),
+        }
+    }
+
+    #[test]
+    fn status_bar_follows_the_snapshot() {
+        let time = TimeOfDay::new(12, 34, 56);
+        let bar = |gnss, last| StatusBar::from_snapshot(&Snapshot { gnss, last });
+
+        let silent = bar(GnssState::Silent, Some(update(GnssFix::ThreeD, time)));
+        assert_eq!((silent.fix, silent.clock), (Fix::NoGnss, None));
+
+        let fixed = bar(GnssState::Receiving, Some(update(GnssFix::ThreeD, time)));
+        assert_eq!((fixed.fix, fixed.satellites), (Fix::ThreeD, 7));
+        assert_eq!(fixed.clock, Clock::new(12, 34));
+        let two_d = bar(GnssState::Receiving, Some(update(GnssFix::TwoD, None)));
+        assert_eq!((two_d.fix, two_d.satellites, two_d.clock), (Fix::TwoD, 7, None));
+
+        let searching = bar(GnssState::Receiving, Some(update(GnssFix::NoFix, time)));
+        assert_eq!((searching.fix, searching.satellites), (Fix::None, 11));
+
+        let waiting = bar(GnssState::Waiting, None);
+        assert_eq!((waiting.fix, waiting.satellites, waiting.clock), (Fix::None, 0, None));
+        assert!(!waiting.recording);
+        assert_eq!(waiting.battery, Battery::Unknown);
     }
 
     #[test]
@@ -262,7 +360,7 @@ mod tests {
             fix: Fix::None,
             satellites: 99,
             recording: true,
-            clock: Some(Clock { hours: 23, minutes: 59 }),
+            clock: Clock::new(23, 59),
             battery: Battery::Level(100),
         };
         let layout = bar.layout(222);

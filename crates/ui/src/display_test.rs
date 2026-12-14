@@ -9,9 +9,9 @@ use u8g2_fonts::types::FontColor;
 use u8g2_fonts::types::HorizontalAlignment;
 use u8g2_fonts::types::VerticalPosition;
 
+use crate::DrawError;
 use crate::StatusBar;
 use crate::fonts;
-use crate::status_bar::DrawError;
 
 const BAR_X: i32 = 80;
 const BAR_RIGHT: i32 = 213;

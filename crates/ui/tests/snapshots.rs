@@ -106,8 +106,19 @@ fn status_bar_typical() {
         fix: Fix::ThreeD,
         satellites: 9,
         recording: true,
-        clock: Some(Clock { hours: 12, minutes: 34 }),
+        clock: Some(Clock::new(12, 34).unwrap()),
         battery: Battery::Level(87),
+    });
+}
+
+#[test]
+fn status_bar_no_gnss() {
+    check_status_bar("status_bar_no_gnss", StatusBar {
+        fix: Fix::NoGnss,
+        satellites: 0,
+        recording: false,
+        clock: None,
+        battery: Battery::Unknown,
     });
 }
 
@@ -128,7 +139,7 @@ fn status_bar_low() {
         fix: Fix::TwoD,
         satellites: 5,
         recording: false,
-        clock: Some(Clock { hours: 18, minutes: 5 }),
+        clock: Some(Clock::new(18, 5).unwrap()),
         battery: Battery::Level(9),
     });
 }
@@ -139,7 +150,7 @@ fn status_bar_widest() {
         fix: Fix::None,
         satellites: 99,
         recording: true,
-        clock: Some(Clock { hours: 23, minutes: 59 }),
+        clock: Some(Clock::new(23, 59).unwrap()),
         battery: Battery::Level(100),
     });
 }
