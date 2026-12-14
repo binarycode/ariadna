@@ -1,6 +1,7 @@
 //! The application state: the GNSS data, the screen and the buttons, and what
 //! the main loop has to do after each event.
 
+mod press;
 mod screen;
 
 pub use screen::Menu;
@@ -58,6 +59,9 @@ pub struct Effects {
     /// Draw the snapshot. Never set while the screen is off.
     pub render: bool,
     pub screen: Option<ScreenPower>,
+    /// Store the settings: right after a GNSS update, or
+    /// [`SAVE_FALLBACK_MS`] after a change when no update comes first. Once
+    /// for all the changes since the last save, also while the screen is off.
     pub save_settings: bool,
     /// The `Short` or `Long` press that `handle` decoded, for the log, also
     /// when it did nothing. `Down` is never reported.
@@ -72,6 +76,11 @@ impl Effects {
         press: None,
     };
 }
+
+const RENDER: Effects = Effects {
+    render: true,
+    ..Effects::NONE
+};
 
 #[derive(Debug)]
 #[derive(Clone)]
@@ -125,6 +134,9 @@ pub struct App {
     /// The button whose press turned the screen on, until the `Short` or
     /// `Long` of that press.
     waking: Option<Button>,
+    /// When the pending save is due if no GNSS update comes first: the first
+    /// change since the last save, plus [`SAVE_FALLBACK_MS`].
+    save_at: Option<Instant>,
 }
 
 impl App {
@@ -138,6 +150,7 @@ impl App {
             decoder: Decoder::new(),
             touched_at: now,
             waking: None,
+            save_at: None,
         }
     }
 
@@ -150,18 +163,19 @@ impl App {
                 self.view.gnss = GnssState::Receiving;
                 self.heard_at = now;
                 Effects {
-                    render: true,
-                    ..Effects::NONE
+                    save_settings: self.save_at.take().is_some(),
+                    ..RENDER
                 }
             }
             Event::Tick => {
                 let went_silent = self.check_silence(now);
                 let effects = match self.decoder.poll(now) {
-                    Some(event) => self.apply(event),
+                    Some(event) => self.apply(event, now),
                     None => self.check_timeout(now),
                 };
                 Effects {
                     render: effects.render || went_silent,
+                    save_settings: self.save_at.take_if(|at| *at <= now).is_some(),
                     ..effects
                 }
             }
@@ -171,7 +185,7 @@ impl App {
                 // Edges come in time order, so what is due by `edge.at` is
                 // final; what is due later waits for a tick.
                 match self.decoder.poll(edge.at) {
-                    Some(event) => self.apply(event),
+                    Some(event) => self.apply(event, now),
                     None => Effects::NONE,
                 }
             }
@@ -183,9 +197,13 @@ impl App {
     }
 
     /// When `handle` must run again with `Event::Tick`: the next button
-    /// decision or the screen timeout, whichever comes first.
+    /// decision, the screen timeout or the pending save, whichever comes
+    /// first.
     pub fn deadline(&self) -> Option<Instant> {
-        [self.decoder.deadline(), self.timeout_at()].into_iter().flatten().min()
+        [self.decoder.deadline(), self.timeout_at(), self.save_at]
+            .into_iter()
+            .flatten()
+            .min()
     }
 
     pub fn settings(&self) -> Settings {
@@ -223,54 +241,12 @@ impl App {
         Some(self.touched_at.add_millis(timeout))
     }
 
-    /// Applies a decoded button event. While the screen is off, a `Down`
-    /// turns it on, and that press does nothing else.
-    fn apply(&mut self, event: ButtonEvent) -> Effects {
-        let button = match event {
-            ButtonEvent::Down(button) => return self.down(button),
-            ButtonEvent::Short(button) | ButtonEvent::Long(button) => button,
-        };
-        let effects = if self.waking == Some(button) {
-            self.waking = None;
-            Effects::NONE
-        } else if self.view.screen_on {
-            self.act(event)
-        } else {
-            Effects::NONE
-        };
-        Effects {
-            press: Some(event),
-            ..effects
-        }
-    }
-
-    fn down(&mut self, button: Button) -> Effects {
-        if self.view.screen_on {
-            return Effects::NONE;
-        }
-        self.view.screen_on = true;
-        self.waking = Some(button);
-        Effects {
-            render: true,
-            screen: Some(ScreenPower::On {
-                level: self.view.settings.brightness.level(),
-            }),
-            ..Effects::NONE
-        }
-    }
-
-    /// A `Short` or `Long` press while the screen is on.
-    fn act(&mut self, event: ButtonEvent) -> Effects {
-        match event {
-            ButtonEvent::Short(Button::Mode) => {
-                self.view.screen = self.view.screen.next();
-                Effects {
-                    render: true,
-                    ..Effects::NONE
-                }
-            }
-            ButtonEvent::Long(Button::Mode) => self.screen_off(),
-            _ => Effects::NONE,
+    /// Puts `settings` in effect at `now`. A change starts a pending save,
+    /// or joins the one that is pending.
+    fn change(&mut self, settings: Settings, now: Instant) {
+        if settings != self.view.settings {
+            self.view.settings = settings;
+            self.save_at.get_or_insert(now.add_millis(SAVE_FALLBACK_MS));
         }
     }
 
