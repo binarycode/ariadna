@@ -84,6 +84,12 @@ impl GnssUart<Async> {
         self.uart.read_async(buf).await.map_err(Error::Receive)
     }
 
+    /// Takes what the FIFO holds, up to `buf.len()`, without waiting. Returns
+    /// 0 when the FIFO is empty.
+    pub fn read_buffered(&mut self, buf: &mut [u8]) -> Result<usize, Error> {
+        self.uart.read_buffered(buf).map_err(Error::Receive)
+    }
+
     /// Returns when the stop bit of the last byte has left the pin.
     pub async fn send(&mut self, bytes: &[u8]) -> Result<(), Error> {
         let mut rest = bytes;

@@ -46,15 +46,38 @@ pub async fn run(uart: GnssUart<Blocking>) {
         // A steady stream of bytes keeps the read ready, so the deadline
         // is checked before the wait, not only by the timer.
         if time >= deadline {
-            link.tick(time);
+            tick(&mut link, &mut uart, &mut buf);
             continue;
         }
         match select(uart.read(&mut buf), at(deadline)).await {
             Either::First(Ok(len)) => link.received(buf.get(..len).unwrap_or_default(), now()),
             Either::First(Err(error)) => log::error!("gnss: UART receive error: {error}"),
-            Either::Second(()) => link.tick(now()),
+            Either::Second(()) => tick(&mut link, &mut uart, &mut buf),
         }
     }
+}
+
+/// Feeds the link what the receive FIFO already holds, without waiting, then
+/// ticks it. The read wakes only at 64 bytes or a pause, so up to 63 bytes
+/// can wait there: an `ACK` that the tick must see, and bytes that would
+/// leave too little room in the FIFO while the tick's set-up frame is sent.
+fn tick(link: &mut Link, uart: &mut GnssUart<Async>, buf: &mut [u8]) {
+    loop {
+        match uart.read_buffered(buf) {
+            Ok(len) => {
+                link.received(buf.get(..len).unwrap_or_default(), now());
+                // Only a full buffer may have left bytes behind.
+                if len == 0 || len < buf.len() {
+                    break;
+                }
+            }
+            Err(error) => {
+                log::error!("gnss: UART receive error: {error}");
+                break;
+            }
+        }
+    }
+    link.tick(now());
 }
 
 /// Carries out the outputs of the link, oldest first, until none is left.
