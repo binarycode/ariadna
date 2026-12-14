@@ -1,6 +1,8 @@
 #![cfg_attr(not(test), no_std)]
 
 pub mod crlf;
+pub mod gnss;
+pub mod time;
 
 use core::fmt;
 
