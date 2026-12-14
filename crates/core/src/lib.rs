@@ -1,6 +1,7 @@
 #![cfg_attr(not(test), no_std)]
 
 pub mod app;
+pub mod buttons;
 pub mod crlf;
 pub mod geo;
 pub mod gnss;
