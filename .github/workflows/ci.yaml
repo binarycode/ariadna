@@ -28,7 +28,7 @@ jobs:
         uses: actions/checkout@v6.0.1
 
       - name: Install Devbox
-        uses: jetify-com/devbox-install-action@v0.14.0
+        uses: jetify-com/devbox-install-action@v0.16.0
         with:
           enable-cache: true
 
@@ -46,7 +46,7 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Cache Rust compilation
-        uses: Swatinem/rust-cache@151eeee51b94b648db7d5aa68ce6a3cad1ddea4e
+        uses: Swatinem/rust-cache@v2.9.3
         with:
           workspaces: |
             . -> target
