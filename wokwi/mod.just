@@ -12,7 +12,7 @@ build: chips
     {{ quote(just_executable()) }} --justfile {{ quote(justfile()) }} firmware::build
 
 # Boot the firmware in Wokwi and wait for "boot ok". Token: WOKWI_CLI_TOKEN or bws
-smoke: (cli "--timeout" "30000" "--expect-text" "boot ok" "--fail-text" "boot failed")
+smoke: (cli "--timeout" "30000" "--expect-text" "boot ok" "--fail-text" "ERROR")
 
 # Boot in Wokwi and wait for TEXT in the log (spends Wokwi minutes)
 expect TEXT: (cli "--timeout" "40000" "--expect-text" TEXT "--fail-text" "ERROR")
