@@ -3,6 +3,7 @@
 pub mod app;
 pub mod crlf;
 pub mod gnss;
+pub mod settings;
 pub mod time;
 
 use core::fmt;
@@ -12,6 +13,7 @@ use core::fmt;
 pub enum Error {
     BufferTooSmall,
     UnknownKeySize(u32),
+    InvalidSetting { key: u8 },
 }
 
 pub struct Banner<'a> {
