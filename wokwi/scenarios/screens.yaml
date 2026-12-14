@@ -1,0 +1,91 @@
+name: Screens and settings menu
+version: 1
+author: Igor Sidorov
+steps:
+  - wait-serial: "screen map"
+  - set-control:
+      part-id: "btn_mode"
+      name: "pressed"
+      value: 1
+  - delay: 200ms
+  - set-control:
+      part-id: "btn_mode"
+      name: "pressed"
+      value: 0
+  - wait-serial: "position 06:34:25"
+  - set-control:
+      part-id: "btn_mode"
+      name: "pressed"
+      value: 1
+  - delay: 200ms
+  - set-control:
+      part-id: "btn_mode"
+      name: "pressed"
+      value: 0
+  - wait-serial: "screen trip"
+  - set-control:
+      part-id: "btn_mode"
+      name: "pressed"
+      value: 1
+  - delay: 200ms
+  - set-control:
+      part-id: "btn_mode"
+      name: "pressed"
+      value: 0
+  - wait-serial: "screen navigate"
+  - set-control:
+      part-id: "btn_mode"
+      name: "pressed"
+      value: 1
+  - delay: 200ms
+  - set-control:
+      part-id: "btn_mode"
+      name: "pressed"
+      value: 0
+  - wait-serial: "screen settings row 0"
+  - take-screenshot:
+      part-id: "lcd"
+      compare-with: "../../crates/ui/tests/snapshots/settings_ride.png"
+  - set-control:
+      part-id: "btn_down"
+      name: "pressed"
+      value: 1
+  - delay: 200ms
+  - set-control:
+      part-id: "btn_down"
+      name: "pressed"
+      value: 0
+  - wait-serial: "screen settings row 1"
+  - set-control:
+      part-id: "btn_down"
+      name: "pressed"
+      value: 1
+  - delay: 200ms
+  - set-control:
+      part-id: "btn_down"
+      name: "pressed"
+      value: 0
+  - wait-serial: "screen settings row 2"
+  - set-control:
+      part-id: "btn_up"
+      name: "pressed"
+      value: 1
+  - wait-serial: "menu time offset 48"
+  - delay: 500ms
+  - set-control:
+      part-id: "btn_up"
+      name: "pressed"
+      value: 0
+  - set-control:
+      part-id: "btn_down"
+      name: "pressed"
+      value: 1
+  - delay: 200ms
+  - set-control:
+      part-id: "btn_down"
+      name: "pressed"
+      value: 0
+  - wait-serial: "menu time offset 49"
+  - take-screenshot:
+      part-id: "lcd"
+      compare-with: "../../crates/ui/tests/snapshots/menu_time_offset_ride.png"

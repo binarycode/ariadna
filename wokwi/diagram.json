@@ -34,21 +34,26 @@
       "id": "btn_up",
       "top": 300,
       "left": 300,
-      "attrs": {"color": "blue", "key": "ArrowUp", "label": "Up"}
+      "attrs": {"bounce": "0", "color": "blue", "key": "ArrowUp", "label": "Up"}
     },
     {
       "type": "wokwi-pushbutton",
       "id": "btn_down",
       "top": 380,
       "left": 300,
-      "attrs": {"color": "blue", "key": "ArrowDown", "label": "Down"}
+      "attrs": {
+        "bounce": "0",
+        "color": "blue",
+        "key": "ArrowDown",
+        "label": "Down"
+      }
     },
     {
       "type": "wokwi-pushbutton",
       "id": "btn_mode",
       "top": 380,
       "left": -150,
-      "attrs": {"color": "green", "key": "m", "label": "Mode"}
+      "attrs": {"bounce": "0", "color": "green", "key": "m", "label": "Mode"}
     }
   ],
   "connections": [
