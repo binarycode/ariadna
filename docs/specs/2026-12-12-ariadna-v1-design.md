@@ -138,7 +138,8 @@ feeds GPIO44:
 
 Board results without a module (2026-12-14, flashed at commit `49ac5d5`, log read for 120 s): `boot ok` at 0.1 s,
 `display ok` at 0.8 s, one `gnss: no data` at 4.6 s and no second one, `position --:--:--` at 2.9 s and 7.9 s, `alive`
-every 10 s, and no `ERROR`, panic or restart. The user's look at the screen is still to come.
+every 10 s, and no `ERROR`, panic or restart. The user looked at the screen on the board the same day: it works as
+expected.
 
 ## 3. Repository layout
 
