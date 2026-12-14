@@ -2,6 +2,16 @@ use std::fs::File;
 use std::io::BufWriter;
 use std::path::Path;
 
+use ariadna_core::app::GnssState;
+use ariadna_core::app::Snapshot;
+use ariadna_core::gnss::Date;
+use ariadna_core::gnss::Fix as GnssFix;
+use ariadna_core::gnss::GnssUpdate;
+use ariadna_core::gnss::Item;
+use ariadna_core::gnss::Merger;
+use ariadna_core::gnss::Position;
+use ariadna_core::gnss::Splitter;
+use ariadna_core::gnss::TimeOfDay;
 use ariadna_ui::Battery;
 use ariadna_ui::Clock;
 use ariadna_ui::Fix;
@@ -12,6 +22,7 @@ use ariadna_ui::STATUS_BAR_HEIGHT;
 use ariadna_ui::StatusBar;
 use ariadna_ui::buffer_len;
 use ariadna_ui::draw_display_test;
+use ariadna_ui::draw_position;
 use embedded_graphics::pixelcolor::Rgb565;
 use embedded_graphics::pixelcolor::Rgb888;
 use embedded_graphics::prelude::*;
@@ -161,4 +172,79 @@ fn display_test() {
     let mut frame = Framebuffer::new(&mut bytes, SCREEN_WIDTH, SCREEN_HEIGHT).expect("frame size");
     draw_display_test(&mut frame).expect("draw display test");
     assert_snapshot("display_test", &frame);
+}
+
+fn check_position(name: &str, snapshot: Snapshot) {
+    let mut bytes = vec![0xAA; buffer_len(SCREEN_WIDTH, SCREEN_HEIGHT)];
+    let mut frame = Framebuffer::new(&mut bytes, SCREEN_WIDTH, SCREEN_HEIGHT).expect("frame size");
+    draw_position(&mut frame, &snapshot).expect("draw position");
+    assert_snapshot(name, &frame);
+}
+
+/// The burst that the Wokwi `gnss` chip sends at second 30 of the ride.
+fn ride_update() -> GnssUpdate {
+    let burst = include_bytes!("data/position_ride.nmea");
+    let mut splitter = Splitter::new();
+    let mut merger = Merger::new();
+    for &byte in burst {
+        if let Some(Item::Nmea(sentence)) = splitter.push(byte) {
+            assert_eq!(merger.sentence(sentence), None, "the burst is one second");
+        }
+    }
+    merger.end_of_burst().expect("an update at the end of the burst")
+}
+
+#[test]
+fn position_ride() {
+    check_position("position_ride", Snapshot {
+        gnss: GnssState::Receiving,
+        last: Some(ride_update()),
+    });
+}
+
+#[test]
+fn position_no_fix() {
+    check_position("position_no_fix", Snapshot {
+        gnss: GnssState::Receiving,
+        last: Some(GnssUpdate {
+            date: Date::new(2025, 11, 12),
+            time: TimeOfDay::new(6, 33, 55),
+            fix: GnssFix::NoFix,
+            satellites_used: Some(0),
+            satellites_in_view: Some(7),
+            ..GnssUpdate::EMPTY
+        }),
+    });
+}
+
+#[test]
+fn position_no_data() {
+    check_position("position_no_data", Snapshot {
+        gnss: GnssState::Silent,
+        last: Some(ride_update()),
+    });
+}
+
+/// The widest text of every row. `widest` in `src/position.rs` has the same
+/// values.
+#[test]
+fn position_widest() {
+    check_position("position_widest", Snapshot {
+        gnss: GnssState::Receiving,
+        last: Some(GnssUpdate {
+            date: None,
+            time: TimeOfDay::new(23, 59, 59),
+            fix: GnssFix::ThreeD,
+            position: Some(Position {
+                latitude: -89.99999,
+                longitude: -122.41942,
+            }),
+            altitude_m: Some(-418.4),
+            speed_mps: Some(34.278),
+            course_deg: Some(337.0),
+            accuracy_m: Some(1500.0),
+            satellites_used: Some(32),
+            satellites_in_view: Some(64),
+        }),
+    });
 }
