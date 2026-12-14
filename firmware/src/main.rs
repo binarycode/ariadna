@@ -7,15 +7,21 @@ mod board;
 mod gnss;
 mod logging;
 
+use ariadna_core::app::App;
+use ariadna_core::app::Event;
 use ariadna_ui::Framebuffer;
 use ariadna_ui::SCREEN_HEIGHT;
 use ariadna_ui::SCREEN_WIDTH;
 use ariadna_ui::draw_display_test;
+use ariadna_ui::draw_position;
+use ariadna_ui::shown_time;
 use board::Backlight;
 use board::GnssUart;
 use board::St7796;
 use board::st7796::SPI_FREQUENCY_MHZ;
 use embassy_executor::Spawner;
+use embassy_futures::select::Either;
+use embassy_futures::select::select;
 use embassy_time::Duration;
 use embassy_time::Instant;
 use embassy_time::Ticker;
@@ -44,7 +50,7 @@ const MIN_FREE_HEAP: usize = 8_000_000;
 /// How long the display test screen stays after `display ok`, so that the M1
 /// Wokwi scenario still finds it.
 const DISPLAY_TEST_HOLD: Duration = Duration::from_secs(2);
-const FRAME_PERIOD: Duration = Duration::from_secs(1);
+const TICK_PERIOD: Duration = Duration::from_secs(1);
 const FRAMES_PER_LOG: u32 = 10;
 
 /// The executor of the GNSS task: software interrupt 2 at priority 2, above
@@ -128,27 +134,40 @@ async fn main(spawner: Spawner) -> ! {
     log::info!("display ok");
     Timer::after(DISPLAY_TEST_HOLD).await;
 
-    // The test screen is redrawn each second only to measure the flush.
-    let mut ticker = Ticker::every(FRAME_PERIOD);
-    let mut frames: u32 = 0;
+    let mut app = App::new(gnss::now());
+    let mut ticker = Ticker::every(TICK_PERIOD);
+    let mut renders: u32 = 0;
+    let mut render = true;
     loop {
-        ticker.next().await;
-        // Temporary, until the main loop runs the app.
-        while let Ok(update) = gnss::UPDATES.try_receive() {
-            log::info!("gnss update {:?}", update.time);
-        }
-        if let Err(error) = draw_display_test(&mut frame) {
-            log::error!("display test screen failed: {error:?}");
-        }
-        let start = Instant::now();
-        match display.flush(&frame).await {
-            Ok(()) => {
-                frames = frames.wrapping_add(1);
-                if frames.is_multiple_of(FRAMES_PER_LOG) {
-                    log::info!("frame {} ms", start.elapsed().as_millis());
-                }
+        if render {
+            let start = Instant::now();
+            let snapshot = app.snapshot();
+            match draw_position(&mut frame, &snapshot) {
+                Ok(()) => match display.flush(&frame).await {
+                    Ok(()) => {
+                        renders = renders.wrapping_add(1);
+                        if renders.is_multiple_of(FRAMES_PER_LOG) {
+                            log::info!("frame {} ms", start.elapsed().as_millis());
+                        }
+                        match shown_time(&snapshot) {
+                            Some(time) => log::info!(
+                                "position {:02}:{:02}:{:02}",
+                                time.hours(),
+                                time.minutes(),
+                                time.seconds()
+                            ),
+                            None => log::info!("position --:--:--"),
+                        }
+                    }
+                    Err(error) => log::error!("display flush failed: {error}"),
+                },
+                Err(error) => log::error!("position screen failed: {error:?}"),
             }
-            Err(error) => log::error!("display flush failed: {error}"),
         }
+        let event = match select(gnss::UPDATES.receive(), ticker.next()).await {
+            Either::First(update) => Event::Gnss(update),
+            Either::Second(()) => Event::Tick,
+        };
+        render = app.handle(event, gnss::now()).render;
     }
 }

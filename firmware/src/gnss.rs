@@ -117,7 +117,7 @@ async fn at(deadline: Instant) {
     }
 }
 
-fn now() -> Instant {
+pub fn now() -> Instant {
     Instant::from_millis(embassy_time::Instant::now().as_millis())
 }
 
