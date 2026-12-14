@@ -2,6 +2,7 @@ on-unmatched = "fatal"
 
 excludes = [
   "*.bin",
+  "*.nmea",
   "*.png",
   ".gitignore",
   "Cargo.lock",

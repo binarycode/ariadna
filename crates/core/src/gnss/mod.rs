@@ -13,3 +13,5 @@ pub use update::Fix;
 pub use update::GnssUpdate;
 pub use update::Position;
 pub use update::TimeOfDay;
+
+pub use self::nmea::Merger;
