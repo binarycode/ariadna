@@ -1,5 +1,6 @@
 #![cfg_attr(not(test), no_std)]
 
+pub mod app;
 pub mod crlf;
 pub mod gnss;
 pub mod time;
