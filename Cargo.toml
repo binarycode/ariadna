@@ -1,5 +1,11 @@
 [workspace]
-members = ["crates/core", "crates/ui", "wokwi/chips/api", "wokwi/chips/st7796"]
+members = [
+  "crates/core",
+  "crates/ui",
+  "wokwi/chips/api",
+  "wokwi/chips/gnss",
+  "wokwi/chips/st7796",
+]
 exclude = ["firmware"]
 resolver = "3"
 
