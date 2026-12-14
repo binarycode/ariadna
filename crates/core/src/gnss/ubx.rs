@@ -108,7 +108,8 @@ pub fn valset(keys: &[(u32, u64)], out: &mut [u8]) -> Result<usize, Error> {
 }
 
 #[derive(Debug)]
-#[derive(Clone, Copy)]
+#[derive(Clone)]
+#[derive(Copy)]
 #[derive(PartialEq)]
 pub enum Ack {
     Ack { class: u8, id: u8 },

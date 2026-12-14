@@ -24,7 +24,8 @@ pub use track::Track;
 pub const MORNING_RIDE: &str = include_str!("../morning-ride.gpx");
 
 #[derive(Debug)]
-#[derive(Clone, Copy)]
+#[derive(Clone)]
+#[derive(Copy)]
 #[derive(PartialEq)]
 pub enum Error {
     /// The GPX text is not a track this chip can replay.

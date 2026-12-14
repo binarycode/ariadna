@@ -75,7 +75,8 @@ pub struct Frame {
     pub payload: Vec<u8>,
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone)]
+#[derive(Copy)]
 #[derive(PartialEq)]
 enum State {
     Sync1,

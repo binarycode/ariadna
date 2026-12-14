@@ -16,7 +16,8 @@ const SYNC_1: u8 = 0xB5;
 const SYNC_2: u8 = 0x62;
 
 #[derive(Debug)]
-#[derive(Clone, Copy)]
+#[derive(Clone)]
+#[derive(Copy)]
 #[derive(PartialEq)]
 pub struct UbxFrame<'a> {
     pub class: u8,
@@ -25,7 +26,8 @@ pub struct UbxFrame<'a> {
 }
 
 #[derive(Debug)]
-#[derive(Clone, Copy)]
+#[derive(Clone)]
+#[derive(Copy)]
 #[derive(PartialEq)]
 pub enum Item<'a> {
     /// The sentence from `$` to the two checksum digits, without `\r\n`.
@@ -34,7 +36,8 @@ pub enum Item<'a> {
 }
 
 #[derive(Debug)]
-#[derive(Clone, Copy)]
+#[derive(Clone)]
+#[derive(Copy)]
 #[derive(PartialEq)]
 #[derive(Default)]
 pub struct StreamCounts {
@@ -43,7 +46,8 @@ pub struct StreamCounts {
     pub skipped_bytes: u32,
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone)]
+#[derive(Copy)]
 #[derive(PartialEq)]
 enum State {
     Idle,
@@ -109,7 +113,7 @@ impl Splitter {
                 None
             }
         }?;
-        self.counts.items += 1;
+        self.counts.items = self.counts.items.saturating_add(1);
         match done {
             Done::Nmea(len) => Some(Item::Nmea(&self.buf[..len])),
             Done::Ubx(payload_len) => Some(Item::Ubx(UbxFrame {
@@ -163,7 +167,7 @@ impl Splitter {
         if len < 6 || line[len - 2] != b'\r' {
             // A bare `\n` inside the sentence is not a line end; treat as
             // malformed.
-            self.counts.bad_checksums += 1;
+            self.counts.bad_checksums = self.counts.bad_checksums.saturating_add(1);
             return None;
         }
         let sentence = &line[..len - 2];
@@ -176,7 +180,7 @@ impl Splitter {
         if valid {
             Some(Done::Nmea(len - 2))
         } else {
-            self.counts.bad_checksums += 1;
+            self.counts.bad_checksums = self.counts.bad_checksums.saturating_add(1);
             None
         }
     }
@@ -216,7 +220,7 @@ impl Splitter {
         if self.buf[UBX_HEADER + payload_len] == a && self.buf[UBX_HEADER + payload_len + 1] == b {
             Some(Done::Ubx(payload_len))
         } else {
-            self.counts.bad_checksums += 1;
+            self.counts.bad_checksums = self.counts.bad_checksums.saturating_add(1);
             None
         }
     }

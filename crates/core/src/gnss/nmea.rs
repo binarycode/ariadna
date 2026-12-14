@@ -267,8 +267,11 @@ impl Satellites {
     }
 
     fn gsv(&mut self, gsv: &GsvData) {
-        let count = &mut self.in_view[gsv.gnss_type as usize];
-        *count = (*count).max(Some(gsv.sats_in_view));
+        // `ALL_TYPES` holds each type today; an index past it is skipped, not
+        // a panic.
+        if let Some(count) = self.in_view.get_mut(gsv.gnss_type as usize) {
+            *count = (*count).max(Some(gsv.sats_in_view));
+        }
     }
 
     /// Adds `other`, which came later in the second.

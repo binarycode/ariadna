@@ -19,7 +19,8 @@ const USED: &str = "09";
 
 /// What the `signal` control sets.
 #[derive(Debug)]
-#[derive(Clone, Copy)]
+#[derive(Clone)]
+#[derive(Copy)]
 #[derive(PartialEq)]
 pub enum Signal {
     /// No output at all.
@@ -43,7 +44,8 @@ impl Signal {
 /// The sentences `CFG-MSGOUT` keys switch on and off. The u-blox default has
 /// every sentence on except GST.
 #[derive(Debug)]
-#[derive(Clone, Copy)]
+#[derive(Clone)]
+#[derive(Copy)]
 #[derive(PartialEq)]
 pub struct Messages {
     pub rmc: bool,

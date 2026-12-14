@@ -36,7 +36,8 @@ const FIRST_SECOND: u32 = 6 * 3600 + 34 * 60 + 25;
 const UART1_BAUDRATE: u32 = 0x4052_0001;
 const UART1OUTPROT_NMEA: u32 = 0x1074_0002;
 
-#[derive(Clone, Copy)]
+#[derive(Clone)]
+#[derive(Copy)]
 #[derive(PartialEq)]
 enum Answer {
     Ack,

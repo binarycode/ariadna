@@ -5,7 +5,8 @@ const EARTH_RADIUS_M: f64 = 6_371_000.0;
 
 /// What the module reports in one second of the track.
 #[derive(Debug)]
-#[derive(Clone, Copy)]
+#[derive(Clone)]
+#[derive(Copy)]
 #[derive(PartialEq)]
 pub struct Sample {
     pub date: (u16, u8, u8),
@@ -17,7 +18,8 @@ pub struct Sample {
     pub course_deg: f32,
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone)]
+#[derive(Copy)]
 struct Point {
     latitude: f64,
     longitude: f64,
