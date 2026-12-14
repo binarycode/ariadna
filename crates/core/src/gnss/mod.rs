@@ -1,5 +1,6 @@
 mod nmea;
 mod stream;
+pub mod ubx;
 mod update;
 
 pub use stream::Item;

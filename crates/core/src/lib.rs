@@ -6,6 +6,13 @@ pub mod time;
 
 use core::fmt;
 
+#[derive(Debug)]
+#[derive(PartialEq)]
+pub enum Error {
+    BufferTooSmall,
+    UnknownKeySize(u32),
+}
+
 pub struct Banner<'a> {
     pub version: &'a str,
 }
