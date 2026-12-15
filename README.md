@@ -4,9 +4,14 @@ Ariadna is a handheld GPS navigator for hiking. It shows your position on an off
 a long time on one charge. The firmware is written in Rust with esp-hal and Embassy.
 
 The design is in [`docs/specs/2026-12-12-ariadna-v1-design.md`](docs/specs/2026-12-12-ariadna-v1-design.md). Work is
-split into milestones, and each one has a plan in [`docs/plans/`](docs/plans/). This repo is at milestone M2, GNSS.
-It has:
+split into milestones, and each one has a plan in [`docs/plans/`](docs/plans/). This repo is at milestone M3a, buttons, screens and settings. It has:
 
+- Three buttons: Mode (GPIO0), Up (GPIO12) and Down (GPIO16), with short and long presses.
+- Five screens: Map, Position, Trip, Navigate and Settings. Map, Trip and Navigate are placeholders. Mode goes to the
+  next screen.
+- The Settings screen with a value menu for coordinates, units, time offset, brightness and screen timeout, and an
+  About page. The settings are stored in the `nvs` partition and survive a restart and a re-flash.
+- Screen off after the timeout, and any button turns it on.
 - The Position screen (coordinates, altitude, accuracy, satellites, time, speed, course) and a status bar with the
   fix, the satellites, the clock and `NO GNSS`. The display is an own ST7796 driver (M1).
 - GNSS on UART1 (GPIO43 and GPIO44): a protocol module in `core` and a task on a higher-priority executor. No GNSS
@@ -15,7 +20,9 @@ It has:
   screen shows dashes and `NO GNSS`.
 - The Wokwi `gnss` chip: a u-blox M10 that replays a recorded ride. Its controls are `speed` (1 to 20 track seconds for
   each burst) and `signal` (0 silent, 1 no fix, 2 fix).
-- The Wokwi scenarios `display` and `position`.
+- The Wokwi scenarios `display`, `position` and `screens`.
+
+The battery comes in M3b.
 
 M0 was the foundation: the workspaces, the tooling, CI and a firmware that boots. Font notices are in
 [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).

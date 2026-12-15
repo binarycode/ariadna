@@ -48,28 +48,28 @@ screen off most of the time.
 Sources: the [LilyGO repo](https://github.com/Xinyuan-LilyGO/T-Display-S3-Pro) (README, `examples/factory/utilities.h`,
 schematic `T-Display-Pro.pdf`, TFT_eSPI setup 214).
 
-| Item                                        | Value                                                                                                                                                                                                                                        |
-| ------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| MCU                                         | ESP32-S3R8                                                                                                                                                                                                                                   |
-| Flash                                       | 16 MB                                                                                                                                                                                                                                        |
-| PSRAM                                       | 8 MB octal (OPI)                                                                                                                                                                                                                             |
-| Display                                     | ST7796, 222 × 480 IPS, 4-wire SPI, about 450 cd/m²                                                                                                                                                                                           |
-| Display SPI                                 | MOSI 17, SCLK 18, MISO 8, CS 39, DC 9, RST 47                                                                                                                                                                                                |
-| Display settings in LilyGO code             | BGR, inversion on, 40 MHz, column offset 49 in portrait                                                                                                                                                                                      |
-| Backlight                                   | GPIO48. Board V1.0: PWM. Board V1.1: constant-current driver with 16 levels set by pulse count, off after more than about 3 ms low. Confirmed 2026-12-13: our board is V1.1 (the pulse method dims in visible steps and switches off and on) |
-| microSD                                     | Same SPI bus as the display, CS 14                                                                                                                                                                                                           |
-| I2C bus                                     | SDA 5, SCL 6                                                                                                                                                                                                                                 |
-| SY6970 charger                              | I2C 0x6A. No fuel gauge                                                                                                                                                                                                                      |
-| CST226SE touch                              | I2C 0x5A, RST 13, INT 21                                                                                                                                                                                                                     |
-| LTR-553ALS light sensor                     | I2C 0x23 (not fitted on every variant)                                                                                                                                                                                                       |
-| Shared interrupt line                       | GPIO21 (touch, SY6970 and the sensor connectors)                                                                                                                                                                                             |
-| Display on our board (confirmed 2026-12-13) | `MADCTL` 0x48 (MX and BGR), inversion on, column offset 49 (visible columns 49 to 270 of 320). Text upright, colours right, all four edges seen                                                                                              |
-| Display SPI speed (confirmed 2026-12-13)    | 80 MHz, frame 22 ms (40 MHz: 43 ms). No flicker or wrong pixels in 75 s                                                                                                                                                                      |
-| Buttons                                     | GPIO0 (BOOT), GPIO12, GPIO16, plus RESET                                                                                                                                                                                                     |
-| Left Qwiic port                             | GND, 3.3 V, GPIO43, GPIO44 (UART0 pins, usable as UART or I2C)                                                                                                                                                                               |
-| Right Qwiic port                            | GND, 3.3 V, SDA 5, SCL 6 (the shared I2C bus)                                                                                                                                                                                                |
-| 5 V                                         | Only on the expansion header, and only with USB connected or with the SY6970 boost (OTG) on                                                                                                                                                  |
-| Battery                                     | Stock cell 470 mAh. A physical switch disconnects it                                                                                                                                                                                         |
+| Item                                        | Value                                                                                                                                                                                                                                                                                                                                                                                                     |
+| ------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| MCU                                         | ESP32-S3R8                                                                                                                                                                                                                                                                                                                                                                                                |
+| Flash                                       | 16 MB                                                                                                                                                                                                                                                                                                                                                                                                     |
+| PSRAM                                       | 8 MB octal (OPI)                                                                                                                                                                                                                                                                                                                                                                                          |
+| Display                                     | ST7796, 222 × 480 IPS, 4-wire SPI, about 450 cd/m²                                                                                                                                                                                                                                                                                                                                                        |
+| Display SPI                                 | MOSI 17, SCLK 18, MISO 8, CS 39, DC 9, RST 47                                                                                                                                                                                                                                                                                                                                                             |
+| Display settings in LilyGO code             | BGR, inversion on, 40 MHz, column offset 49 in portrait                                                                                                                                                                                                                                                                                                                                                   |
+| Backlight                                   | GPIO48. Board V1.0: PWM. Board V1.1: constant-current driver with 16 levels set by pulse count, off after more than about 3 ms low. Confirmed 2026-12-13: our board is V1.1 (the pulse method dims in visible steps and switches off and on)                                                                                                                                                              |
+| microSD                                     | Same SPI bus as the display, CS 14                                                                                                                                                                                                                                                                                                                                                                        |
+| I2C bus                                     | SDA 5, SCL 6                                                                                                                                                                                                                                                                                                                                                                                              |
+| SY6970 charger                              | I2C 0x6A. No fuel gauge                                                                                                                                                                                                                                                                                                                                                                                   |
+| CST226SE touch                              | I2C 0x5A, RST 13, INT 21                                                                                                                                                                                                                                                                                                                                                                                  |
+| LTR-553ALS light sensor                     | I2C 0x23 (not fitted on every variant)                                                                                                                                                                                                                                                                                                                                                                    |
+| Shared interrupt line                       | GPIO21 (touch, SY6970 and the sensor connectors)                                                                                                                                                                                                                                                                                                                                                          |
+| Display on our board (confirmed 2026-12-13) | `MADCTL` 0x48 (MX and BGR), inversion on, column offset 49 (visible columns 49 to 270 of 320). Text upright, colours right, all four edges seen                                                                                                                                                                                                                                                           |
+| Display SPI speed (confirmed 2026-12-13)    | 80 MHz, frame 22 ms (40 MHz: 43 ms). No flicker or wrong pixels in 75 s                                                                                                                                                                                                                                                                                                                                   |
+| Buttons                                     | GPIO0 (BOOT), GPIO12, GPIO16, plus RESET. With the screen facing you (LilyGO README): RESET left top, GPIO0 left bottom, GPIO12 right top, GPIO16 right bottom. Roles in [7.2](#72-buttons). Confirmed 2026-12-15 on our board. On this unit the right top button's plastic actuator is mechanically poor and sometimes also presses the right bottom button (a defect of this unit, not of the firmware) |
+| Left Qwiic port                             | GND, 3.3 V, GPIO43, GPIO44 (UART0 pins, usable as UART or I2C)                                                                                                                                                                                                                                                                                                                                            |
+| Right Qwiic port                            | GND, 3.3 V, SDA 5, SCL 6 (the shared I2C bus)                                                                                                                                                                                                                                                                                                                                                             |
+| 5 V                                         | Only on the expansion header, and only with USB connected or with the SY6970 boost (OTG) on                                                                                                                                                                                                                                                                                                               |
+| Battery                                     | Stock cell 470 mAh. A physical switch disconnects it                                                                                                                                                                                                                                                                                                                                                      |
 
 SY6970 registers that the firmware uses (from LilyGO `XPowersLib`, `PowersSY6970.tpp`):
 
@@ -86,9 +86,9 @@ SY6970 registers that the firmware uses (from LilyGO `XPowersLib`, `PowersSY6970
 LilyGO notes: the VBAT reading is not valid while USB power is present. The charge current must stay low (LilyGO
 recommends less than 200 mA). Charging must be off when no battery is connected, or the board can shut down.
 
-This fact is not confirmed and a milestone must check it on the real board:
-
-- The physical order of the three buttons (M3 checks it).
+The firmware sets up the SY6970 once at start (M3a): the watchdog off (REG07 bits 5:4 = 00), the charge current 192 mA
+(REG04 bits 6:0 = 3, bit 7 kept), and the ADC started and continuous (REG02 bits 7 and 6). It first checks that REG14
+bits 1:0 are 0. Without a charger it logs a warning and goes on.
 
 ### 2.2 GNSS module
 
@@ -133,6 +133,8 @@ feeds GPIO44:
 - A first fix outdoors: the time to the first fix, and the values on the screen against a phone.
 - The burst length at 115200 with the M2 sentences, for M5 (see [8.2](#82-gnss-during-sleep)).
 - That the delivered variant has the farad capacitor (hot start).
+- A settings save while the module streams gives no bad checksums (the flash write blocks the main task while the UART
+  interrupt runs on the other executor).
 - Vendor-saved UBX output with frames over 512 bytes gives no bad-checksum errors.
 - With the set-up rejected at a vendor rate above 1 Hz, the satellite counts stay right.
 
@@ -190,23 +192,23 @@ Rules:
 
 Starting versions, as of 2026-12-12. Milestone M0 checks them and pins them.
 
-| Purpose          | Choice                                                                                                 |
-| ---------------- | ------------------------------------------------------------------------------------------------------ |
-| HAL              | `esp-hal` 1.3, pinned with `~1.3`, feature `unstable` (DMA, PSRAM, sleep)                              |
-| Async runtime    | Embassy (`embassy-executor` 0.10, `embassy-time` 0.5, `embassy-sync`), `esp-rtos` 0.5                  |
-| Heap             | `esp-alloc` 0.12, with PSRAM added as heap                                                             |
-| Logging          | `log` + `esp-log`. Not `defmt`, because Wokwi shows `defmt` output raw                                 |
-| Panic            | `esp-backtrace`, then restart                                                                          |
-| Display driver   | Our own async ST7796 driver in `firmware/src/board/` (decided in M1, see the M1 design), SPI at 80 MHz |
-| Graphics         | `embedded-graphics` 0.8, `u8g2-fonts` 0.9                                                              |
-| SD card          | `embedded-sdmmc` 0.10 (FAT16 and FAT32, blocking)                                                      |
-| Settings storage | `sequential-storage` 8 on a `FlashRegion` from `esp-bootloader-esp-idf` 0.7                            |
-| NMEA             | `nmea` 0.8 with default features off                                                                   |
-| UBX              | All frames built by hand in `core` (decided in M2, see the M2 design). No `ublox` crate                |
-| PNG              | `minipng` (no_std, decodes into a caller buffer)                                                       |
-| Errors           | an error enum for each crate. No `anyhow` in `no_std` crates                                           |
-| Toolchain        | `espup` 0.19 (Xtensa Rust 1.100), `espflash` 4.7, `probe-rs-tools` 0.32                                |
-| Wokwi chips      | Rust to `wasm32-unknown-unknown` on `wokwi_chip_ll` 0.2, with a thin safe wrapper in the repo          |
+| Purpose          | Choice                                                                                                                                         |
+| ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| HAL              | `esp-hal` 1.3, pinned with `~1.3`, feature `unstable` (DMA, PSRAM, sleep)                                                                      |
+| Async runtime    | Embassy (`embassy-executor` 0.10, `embassy-time` 0.5, `embassy-sync`), `esp-rtos` 0.5                                                          |
+| Heap             | `esp-alloc` 0.12, with PSRAM added as heap                                                                                                     |
+| Logging          | `log` + `esp-log`. Not `defmt`, because Wokwi shows `defmt` output raw                                                                         |
+| Panic            | `esp-backtrace`, then restart                                                                                                                  |
+| Display driver   | Our own async ST7796 driver in `firmware/src/board/` (decided in M1, see the M1 design), SPI at 80 MHz                                         |
+| Graphics         | `embedded-graphics` 0.8, `u8g2-fonts` 0.9                                                                                                      |
+| SD card          | `embedded-sdmmc` 0.10 (FAT16 and FAT32, blocking)                                                                                              |
+| Settings storage | `sequential-storage` 8.0.2 on the `nvs` partition (0x9000, 24576 bytes), through `embassy-embedded-hal` 0.6.0 and `esp-bootloader-esp-idf` 0.7 |
+| NMEA             | `nmea` 0.8 with default features off                                                                                                           |
+| UBX              | All frames built by hand in `core` (decided in M2, see the M2 design). No `ublox` crate                                                        |
+| PNG              | `minipng` (no_std, decodes into a caller buffer)                                                                                               |
+| Errors           | an error enum for each crate. No `anyhow` in `no_std` crates                                                                                   |
+| Toolchain        | `espup` 0.19 (Xtensa Rust 1.100), `espflash` 4.7, `probe-rs-tools` 0.32                                                                        |
+| Wokwi chips      | Rust to `wasm32-unknown-unknown` on `wokwi_chip_ll` 0.2, with a thin safe wrapper in the repo                                                  |
 
 Reasons for `esp-hal` and Embassy instead of `esp-idf` with `std`: automatic light sleep with CPU power-down,
 Espressif funds `esp-hal`, no ESP-IDF C build, and async tasks fit an event-driven device. Reasons for an own UI
@@ -228,7 +230,11 @@ impl App {
 `App` does no input or output. `Event` covers GNSS updates, button edges, battery readings, timer ticks, results of
 storage requests and faults. `Effects` covers rendering, storage requests (append track points, load a route, save
 waypoints and settings), GNSS commands (power profile, rate) and power-level changes. M2 adds the first two:
-`Event::Gnss` and `Event::Tick` in, `Effects { render }` out. The rest comes from the M3 plan and later ones.
+`Event::Gnss` and `Event::Tick` in, `Effects { render }` out. M3a adds `Event::Button(ButtonEdge)` in and
+`Effects { render, screen, save_settings, press }` out: `screen` turns the display and backlight on or off,
+`save_settings` asks the main loop to store the settings, and `press` reports the decoded short or long press for the
+log. `App::deadline()` returns when the next button, timeout or save event is due, so the main loop wakes for it. The
+rest comes from later plans.
 
 ### 5.2 Tasks
 
@@ -249,6 +255,13 @@ waypoints and settings), GNSS commands (power profile, rate) and power-level cha
   GNSS data.
 - The button task records the time of each GPIO edge only. Debounce and short or long press detection are pure code in
   `core`.
+- M3a has one channel for each producer, not one shared channel: GNSS updates (8 slots) and button edges (128 slots).
+  The main loop waits with one `select` on the edge channel, the GNSS channel, the 1 s ticker and the deadline timer,
+  in this order, so the edges of a bounce are applied before the ticker. The `App` reads a button edge at the edge's
+  own time. The button task waits on the pin levels, not on edges (esp-hal clears the interrupt status when it arms an
+  edge wait, so an edge between a read and the re-arm would be lost). When the channel is full, it keeps the last
+  level and time of the button and sends them when there is room, so no release is lost. It logs `buttons: channel
+full, edges merged`.
 - The main task owns the `App`, the framebuffer and the SPI bus. The display and the SD card share SPI2. Only the main
   task uses the bus, so it needs no lock.
 - The second CPU core is not used in v1.
@@ -355,25 +368,68 @@ Every map shows "© OpenStreetMap contributors": on the About screen, and in sma
 A status bar is on top of every screen: battery level or charging state, GNSS fix state and satellite count (`NO GNSS`
 when the module is silent), a dot while recording, and the clock. Its look is in the M1 design, section 4.5.
 
-| Screen   | Contents                                                                                                                                                                              |
-| -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Map      | The map, centered on the position. Track, route, waypoints, position arrow, accuracy circle, scale bar, zoom level. During navigation to a waypoint: the distance and an arrow to it. |
-| Position | Coordinates (decimal degrees, DMS or UTM), altitude, accuracy, satellites in use and in view, fix type, time, speed, course.                                                          |
-| Trip     | Distance, moving time, total time, average and maximum speed, ascent, descent, altitude, recording state.                                                                             |
-| Navigate | Waypoints sorted by distance, with distance and direction. Select one to navigate to it. Load a GPX route from `/routes/`.                                                            |
-| Settings | Map type, coordinate format, units, time zone, track interval, GNSS rate in power save, brightness, screen timeout, auto-record, power log, About.                                    |
+| Screen   | Contents                                                                                                                                                                                                                            |
+| -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Map      | The map, centered on the position. Track, route, waypoints, position arrow, accuracy circle, scale bar, zoom level. During navigation to a waypoint: the distance and an arrow to it.                                               |
+| Position | Coordinates (decimal degrees, DMS or UTM), altitude, accuracy, satellites in use and in view, fix type, time, speed, course.                                                                                                        |
+| Trip     | Distance, moving time, total time, average and maximum speed, ascent, descent, altitude, recording state.                                                                                                                           |
+| Navigate | Waypoints sorted by distance, with distance and direction. Select one to navigate to it. Load a GPX route from `/routes/`.                                                                                                          |
+| Settings | Map type, coordinate format, units, time offset, track interval, GNSS rate in power save, brightness, screen timeout, auto-record, power log, About. After M3a: coordinates, units, time offset, brightness, screen timeout, About. |
+
+The Settings screen is a list. Long Up on a row opens a value menu (on the last row, About). The value menu opens with
+the highlight on the saved value. A short Mode press picks the value and closes the menu. After M3a the settings are:
+
+| Setting        | Values                                                 | Default   | Stored under key (value)          |
+| -------------- | ------------------------------------------------------ | --------- | --------------------------------- |
+| Coordinates    | Decimal, DMS, UTM                                      | Decimal   | 1 (`u8`: 0, 1, 2)                 |
+| Units          | Metric, Imperial                                       | Metric    | 2 (`u8`: 0, 1)                    |
+| Time offset    | UTC-12:00 to UTC+14:00 in 15-minute steps (105 values) | UTC+00:00 | 3 (`i16` minutes, multiple of 15) |
+| Brightness     | 1 to 16                                                | 16        | 4 (`u8`)                          |
+| Screen timeout | Never, 30 s, 1 min, 2 min, 5 min, 10 min               | 2 min     | 5 (`u16` seconds, 0 for never)    |
+
+Each setting is stored under its own key in the `nvs` partition. A change is saved on the next GNSS update or 2 s after
+the first unsaved change, whichever comes first, and only keys whose stored value differs are written. The time offset
+replaces a time zone (decided 2026-12-14): the user sets it by hand, with no summer-time rule. The brightness previews
+on the backlight while the user moves in its menu.
+
+The `nvs` partition is never written by `espflash flash`, so the settings survive a re-flash. Data that
+`sequential-storage` reports as unreadable is erased once (`settings: unreadable, erased`). A partition that is not
+blank but holds none of keys 1 to 5 is erased once with the same warning: the board came with factory ESP-IDF NVS
+data, which `sequential-storage` reads as an empty map. Other load errors log `settings: no storage: ...` and the
+settings stay in RAM. At start the firmware runs the logger, the charger set-up, the heap and `boot ok`, the settings
+load, the display test and `display ok`, sets the backlight to the saved brightness, then starts the GNSS and button
+tasks and the `App`.
+
+Board check on 2026-12-15, with the user: the short and long presses, the wake press, the Mode cycle, every setting,
+the brightness preview, About, screen off after the 2 min default and after 30 s, and settings surviving RESET, a power
+cycle and a re-flash all passed. The board ran 2 h idle without a restart.
 
 ### 7.2 Buttons
 
 | Button        | Short press                      | Long press (about 1 s)          |
 | ------------- | -------------------------------- | ------------------------------- |
-| Mode (GPIO16) | Next screen                      | Screen off (power save)         |
-| Up            | Zoom in, or move up in a list    | Open the menu of the screen     |
-| Down          | Zoom out, or move down in a list | Mark a waypoint at the position |
+| Mode (GPIO0)  | Next screen                      | Screen off (power save)         |
+| Up (GPIO12)   | Zoom in, or move up in a list    | Open the menu of the screen     |
+| Down (GPIO16) | Zoom out, or move down in a list | Mark a waypoint at the position |
+
+Mode is on the left, Up and Down on the right, one above the other (decided 2026-12-14). The long press fires at 1 s
+while the button is still held. The debounce is 20 ms. The M3a rules (M3 design 4.4):
+
+- Mode short goes through Map, Position, Trip, Navigate, Settings, and back to Map. The device starts on Map.
+- On Map, Position, Trip and Navigate, Up and Down do nothing yet. Zoom comes in M4, the menus in M6 and M7, the
+  waypoint in M7.
+- On Settings, Up and Down move the highlight (no wrap). Long Up opens the value menu, or About on the last row. Long
+  Up does nothing on the other screens.
+- In a value menu, Up and Down move, short Mode picks, and long Mode closes without a change (the brightness goes back
+  to the saved level). About closes on any Mode press.
+- When the screen is off, any button turns it on. That press does nothing else, also when held long. Turning the screen
+  off closes a menu without a change.
+- The screen timeout counts from the later of the start and the last button edge. A held button keeps the screen on.
+  GNSS updates do not.
 
 - In a menu, Up and Down move the selection. A short Mode press selects. A long Mode press closes the menu.
 - When the screen is off, any button turns it on.
-- One table in the board code maps GPIO0 and GPIO12 to Up and Down. M3 sets the order from the real board.
+- One table in the board code maps the GPIO pins to the roles. The order was checked on the real board on 2026-12-15.
 - GPIO0 is a strapping pin. Pressed at power-on, it starts download mode. After the start it is a normal input.
 
 ### 7.3 Track recording
@@ -446,7 +502,7 @@ when the module is silent), a dot while recording, and the clock. Its look is in
 - The custom chips and parts connect to the GPIO numbers of the real board (table in 2.1).
 - A `wokwi-microsd-card` part is on the shared SPI bus with CS 14. The `wokwi/sdcard/` folder becomes its contents
   (FAT16, at most 256 MB).
-- Three `wokwi-pushbutton` parts on GPIO0, GPIO12 and GPIO16, with keyboard keys.
+- Three `wokwi-pushbutton` parts on GPIO0 (Mode), GPIO12 (Up) and GPIO16 (Down), with keyboard keys. Their bounce stays on, and the scenarios `position` and `screens` pass with it.
 - Custom chips in Rust:
 
 | Chip     | Behavior                                                                                                                                                                                                                                                                                                                                                                                                                        |

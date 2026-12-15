@@ -12,18 +12,26 @@ ariadna/
 ├── Cargo.toml, rust-toolchain.toml   root workspace, stable Rust 1.100.0
 ├── crates/
 │   ├── core/                         ariadna-core, no_std (exists)
+│   │   ├── src/app/                  App state machine: events, effects, screens, presses (exists)
+│   │   ├── src/buttons.rs            button decoder: debounce, short and long presses (exists)
+│   │   ├── src/settings.rs           settings, keys and stored values (exists)
+│   │   ├── src/time.rs, units.rs     time offset, local time and unit formats (exists)
 │   │   └── tests/data/               recorded NMEA logs, with their sources and licences
 │   ├── map/                          later
 │   └── ui/                           ariadna-ui, no_std, depends on core (exists)
+│       └── src/                      screens (position, settings, about, placeholders), menu, status bar (exists)
 ├── firmware/                         separate workspace, esp toolchain (exists)
 │   ├── src/gnss.rs                   GNSS task: runs the `core` link on the UART (exists)
-│   └── src/board/                    ST7796 driver, backlight, GNSS UART in `gnss.rs` (exists)
+│   ├── src/buttons.rs                buttons task: waits on the pin levels, sends edges (exists)
+│   ├── src/settings.rs               settings in the `nvs` partition with sequential-storage (exists)
+│   ├── src/clock.rs                  task time as `core` instants (exists)
+│   └── src/board/                    ST7796 driver, backlight, buttons, SY6970 set-up, GNSS UART (exists)
 ├── tools/mapgen/                     later
 ├── wokwi/                            wokwi.toml, diagram.json, mod.just (exists)
 │   ├── chips/api/                    ariadna-wokwi-api, safe Wokwi chip API, wasm32 only (exists)
 │   ├── chips/st7796/                 ariadna-chip-st7796, the display chip (exists)
 │   ├── chips/gnss/                   ariadna-chip-gnss, the GNSS module chip (exists)
-│   ├── scenarios/                    wokwi-cli scenario files (exists)
+│   ├── scenarios/                    wokwi-cli scenario files: display, position, screens (exists)
 │   ├── chips/sy6970/                 later
 │   └── sdcard/                       later
 ├── docs/specs/, docs/plans/          design and one plan per milestone
