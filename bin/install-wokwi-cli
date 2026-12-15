@@ -15,13 +15,22 @@ case "$(uname -s) $(uname -m)" in
   asset="wokwi-cli-linuxstatic-x64"
   sha256="3c9d6da007d008a3822ab468318037285440055132c59fd659d7306e40f14258"
   ;;
+"Linux aarch64")
+  asset="wokwi-cli-linuxstatic-arm64"
+  sha256="ef442aad00f5cc2878dd239e77b1b3ca72c3f3292390b151b0d8818733b3eeee"
+  ;;
 "Darwin arm64")
   asset="wokwi-cli-macos-arm64"
   sha256="94da96ee53af922506f0e4d3eb9bec0684a786c8fe27dc114cc84d27f653eb3d"
   ;;
+"Darwin x86_64")
+  asset="wokwi-cli-macos-x64"
+  sha256="27642917590f25f8d7671e5542cd9280a0397b9e326f336c14f72f4a26996cb3"
+  ;;
 *)
-  echo "unsupported platform: $(uname -s) $(uname -m)" >&2
-  exit 1
+  # Not an error: `just init` goes on and sets up the host tests.
+  echo "warning: no wokwi-cli build for $(uname -s) $(uname -m), the Wokwi recipes will not work on this host" >&2
+  exit 0
   ;;
 esac
 
