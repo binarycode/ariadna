@@ -6,11 +6,15 @@
 //! UART interrupt included, so the start-up reads the settings before the
 //! GNSS task starts.
 
+use ariadna_core::esp_nvs::PAGE_HEADER_LEN;
+use ariadna_core::esp_nvs::PAGE_LEN;
+use ariadna_core::esp_nvs::is_esp_idf_nvs_page;
 use ariadna_core::settings::SettingKey;
 use ariadna_core::settings::Settings;
 use ariadna_core::settings::StoredValue;
 use ariadna_core::settings::ValueKind;
 use embassy_embedded_hal::adapter::BlockingAsync;
+use embedded_storage_async::nor_flash::NorFlash;
 use embedded_storage_async::nor_flash::ReadNorFlash;
 use esp_bootloader_esp_idf::partitions::DataPartitionSubType;
 use esp_bootloader_esp_idf::partitions::Error as PartitionError;
@@ -28,24 +32,29 @@ use sequential_storage::cache::Uncached;
 use sequential_storage::map::MapConfig;
 use sequential_storage::map::MapConfigError;
 use sequential_storage::map::MapStorage;
+use static_cell::ConstStaticCell;
 use static_cell::StaticCell;
 
 type Region = BlockingAsync<FlashRegion<'static, 'static>>;
 type Map = MapStorage<u8, Region, Cache<Uncached, Uncached, Uncached, u8>>;
 type StorageError = sequential_storage::Error<PartitionError>;
 
+/// `sequential-storage` 8 marks a used page with one flash word at its start
+/// and one at its end.
+const PAGE_MARKERS_LEN: usize = 2 * <Region as NorFlash>::WRITE_SIZE;
 /// `sequential-storage` reads every item it passes into this buffer while it
-/// searches, so an item larger than the buffer gives `BufferTooSmall` for all
-/// keys. It is generous on purpose: items written by a later firmware with
-/// wider values must not stop this build from reading its own keys. It lives
-/// on the stack of `fetch` and `write`. `FlashRegion` copies through its own
-/// aligned buffer, so this one needs no alignment.
-const DATA_BUFFER_LEN: usize = 32;
-/// The bytes that the check for a blank partition reads at a time.
-const BLANK_CHUNK_LEN: u32 = 256;
-const ERASED: u8 = 0xFF;
+/// searches, and gives `BufferTooSmall` for all keys when an item does not
+/// fit. It reads an item only when its header says that it fits in one page
+/// (a flash sector) between the page markers, and `store_item` refuses a
+/// larger one, so no item, even one that a later firmware wrote, has more
+/// data than a sector less the markers and the item header: 4096 - 8 - 8 =
+/// 4080 bytes, already a whole number of flash words. `FlashRegion` copies
+/// through its own aligned buffer, so this one needs no alignment.
+const DATA_BUFFER_LEN: usize = <Region as NorFlash>::ERASE_SIZE - PAGE_MARKERS_LEN - Map::item_overhead_size() as usize;
 
 static FLASH_STORAGE: StaticCell<Flash<'static, Blocking>> = StaticCell::new();
+/// The data buffer of the `Store`, outside the stack.
+static DATA_BUFFER: ConstStaticCell<[u8; DATA_BUFFER_LEN]> = ConstStaticCell::new([0; DATA_BUFFER_LEN]);
 
 #[derive(Debug)]
 pub enum Error {
@@ -85,6 +94,8 @@ impl From<StorageError> for Error {
 /// The settings map in the `nvs` partition.
 pub struct Store {
     map: Map,
+    /// The data buffer of `fetch` and `write`.
+    buffer: &'static mut [u8; DATA_BUFFER_LEN],
     /// What the flash holds for each key of `SettingKey::ALL`, in its order:
     /// the value that `load` read or the last `save` wrote. `None` for a key
     /// that the flash does not hold or that cannot be decoded.
@@ -94,8 +105,8 @@ pub struct Store {
 impl Store {
     /// Finds the `nvs` partition and opens the map on all of it.
     ///
-    /// Start-up only: it takes the flash for the life of the program, and a
-    /// second call panics.
+    /// Start-up only: it takes the flash and the data buffer for the life of
+    /// the program, and a second call panics.
     pub async fn open(flash: FLASH<'static>) -> Result<Store, Error> {
         let flash = FLASH_STORAGE.init(Flash::new(flash, FlashConfig::default()).map_err(Error::Flash)?);
         let mut table = [0; PARTITION_TABLE_MAX_LEN];
@@ -108,6 +119,7 @@ impl Store {
         log::info!("settings: nvs at {:#x}, {} bytes", nvs.offset(), nvs.len());
         Ok(Store {
             map: MapStorage::new(BlockingAsync::new(region), config, Cache::new_uncached()),
+            buffer: DATA_BUFFER.take(),
             stored: [None; SettingKey::ALL.len()],
         })
     }
@@ -115,17 +127,20 @@ impl Store {
     /// Reads each setting. A missing key keeps the default, and so does a
     /// value that does not decode or that `Settings::set_stored` rejects.
     ///
-    /// Data that is not our map (`sequential-storage` still finds it
-    /// corrupted after its own repair, or it finds none of our keys in a
-    /// partition that is not blank) is erased once, and the settings are the
-    /// defaults. An `Err` means the flash cannot be used.
+    /// Data that is not our map is erased once, and the settings are the
+    /// defaults: `sequential-storage` still finds it corrupted after its own
+    /// repair, or it finds none of our keys and some sector starts with an
+    /// ESP-IDF NVS page header. Without our keys and without such a header
+    /// the data stays: it may be a map of a later firmware that holds only
+    /// newer keys, and saves add ours to it. An `Err` means the flash cannot
+    /// be used.
     pub async fn load(&mut self) -> Result<Settings, Error> {
         let mut settings = Settings::DEFAULT;
         let mut found = false;
         let mut corrupted = false;
         for (key, stored) in SettingKey::ALL.into_iter().zip(&mut self.stored) {
             *stored = None;
-            match fetch(&mut self.map, key).await {
+            match fetch(&mut self.map, self.buffer, key).await {
                 Ok(None) => {}
                 Ok(Some(value)) => {
                     found = true;
@@ -147,10 +162,10 @@ impl Store {
                 Err(error) => return Err(error.into()),
             }
         }
-        // The partition on the board held ESP-IDF NVS pages, which
+        // The partition on the board held factory ESP-IDF NVS pages, which
         // `sequential-storage` reads as an empty map without an error and
         // would later write over.
-        if corrupted || (!found && !self.is_blank().await?) {
+        if corrupted || (!found && self.holds_esp_idf_nvs().await?) {
             return self.erase().await;
         }
         Ok(settings)
@@ -166,7 +181,7 @@ impl Store {
             if *stored == Some(value) {
                 continue;
             }
-            if let Err(error) = write(&mut self.map, key, value).await {
+            if let Err(error) = write(&mut self.map, self.buffer, key, value).await {
                 log::warn!("settings: save failed: {error}");
                 return;
             }
@@ -185,15 +200,17 @@ impl Store {
         Ok(Settings::DEFAULT)
     }
 
-    async fn is_blank(&mut self) -> Result<bool, Error> {
-        let mut chunk = [0; BLANK_CHUNK_LEN as usize];
-        for offset in self.map.flash_range().step_by(chunk.len()) {
-            self.map.flash().read(offset, &mut chunk).await.map_err(Error::Read)?;
-            if chunk.iter().any(|&byte| byte != ERASED) {
-                return Ok(false);
+    /// Whether some sector of the partition starts with an ESP-IDF NVS page
+    /// header. A page of our map never does (see `is_esp_idf_nvs_page`).
+    async fn holds_esp_idf_nvs(&mut self) -> Result<bool, Error> {
+        let mut header = [0; PAGE_HEADER_LEN];
+        for offset in self.map.flash_range().step_by(PAGE_LEN as usize) {
+            self.map.flash().read(offset, &mut header).await.map_err(Error::Read)?;
+            if is_esp_idf_nvs_page(&header) {
+                return Ok(true);
             }
         }
-        Ok(true)
+        Ok(false)
     }
 }
 
@@ -217,22 +234,20 @@ fn no_storage(error: &Error) -> (Option<Store>, Settings) {
     (None, Settings::DEFAULT)
 }
 
-async fn fetch(map: &mut Map, key: SettingKey) -> Result<Option<StoredValue>, StorageError> {
-    let mut buffer = [0; DATA_BUFFER_LEN];
+async fn fetch(map: &mut Map, buffer: &mut [u8], key: SettingKey) -> Result<Option<StoredValue>, StorageError> {
     let id = key.id();
     Ok(match key.kind() {
-        ValueKind::U8 => map.fetch_item::<u8>(&mut buffer, &id).await?.map(StoredValue::U8),
-        ValueKind::I16 => map.fetch_item::<i16>(&mut buffer, &id).await?.map(StoredValue::I16),
-        ValueKind::U16 => map.fetch_item::<u16>(&mut buffer, &id).await?.map(StoredValue::U16),
+        ValueKind::U8 => map.fetch_item::<u8>(buffer, &id).await?.map(StoredValue::U8),
+        ValueKind::I16 => map.fetch_item::<i16>(buffer, &id).await?.map(StoredValue::I16),
+        ValueKind::U16 => map.fetch_item::<u16>(buffer, &id).await?.map(StoredValue::U16),
     })
 }
 
-async fn write(map: &mut Map, key: SettingKey, value: StoredValue) -> Result<(), StorageError> {
-    let mut buffer = [0; DATA_BUFFER_LEN];
+async fn write(map: &mut Map, buffer: &mut [u8], key: SettingKey, value: StoredValue) -> Result<(), StorageError> {
     let id = key.id();
     match value {
-        StoredValue::U8(value) => map.store_item(&mut buffer, &id, &value).await,
-        StoredValue::I16(value) => map.store_item(&mut buffer, &id, &value).await,
-        StoredValue::U16(value) => map.store_item(&mut buffer, &id, &value).await,
+        StoredValue::U8(value) => map.store_item(buffer, &id, &value).await,
+        StoredValue::I16(value) => map.store_item(buffer, &id, &value).await,
+        StoredValue::U16(value) => map.store_item(buffer, &id, &value).await,
     }
 }

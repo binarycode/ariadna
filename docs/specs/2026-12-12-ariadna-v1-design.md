@@ -393,12 +393,14 @@ replaces a time zone (decided 2026-12-14): the user sets it by hand, with no sum
 on the backlight while the user moves in its menu.
 
 The `nvs` partition is never written by `espflash flash`, so the settings survive a re-flash. Data that
-`sequential-storage` reports as unreadable is erased once (`settings: unreadable, erased`). A partition that is not
-blank but holds none of keys 1 to 5 is erased once with the same warning: the board came with factory ESP-IDF NVS
-data, which `sequential-storage` reads as an empty map. Other load errors log `settings: no storage: ...` and the
-settings stay in RAM. At start the firmware runs the logger, the charger set-up, the heap and `boot ok`, the settings
-load, the display test and `display ok`, sets the backlight to the saved brightness, then starts the GNSS and button
-tasks and the `App`.
+`sequential-storage` reports as unreadable is erased once (`settings: unreadable, erased`). A partition that holds none
+of keys 1 to 5 is erased once with the same warning only when some sector starts with an ESP-IDF NVS page header (a used
+page state, version 1 or 2, reserved bytes all 0xFF): the board came with factory ESP-IDF NVS data, which
+`sequential-storage` reads as an empty map. Other data without our keys stays, since it can be the map of a later
+firmware with only newer keys: the settings are the defaults, and saves add our keys to that map. Other load errors log
+`settings: no storage: ...` and the settings stay in RAM. At start the firmware runs the logger, the charger set-up, the
+heap and `boot ok`, the settings load, the display test and `display ok`, sets the backlight to the saved brightness,
+then starts the GNSS and button tasks and the `App`.
 
 Board check on 2026-12-15, with the user: the short and long presses, the wake press, the Mode cycle, every setting,
 the brightness preview, About, screen off after the 2 min default and after 30 s, and settings surviving RESET, a power

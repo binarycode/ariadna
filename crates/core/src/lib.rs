@@ -3,6 +3,7 @@
 pub mod app;
 pub mod buttons;
 pub mod crlf;
+pub mod esp_nvs;
 pub mod geo;
 pub mod gnss;
 pub mod settings;
