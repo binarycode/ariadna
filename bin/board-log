@@ -1,0 +1,113 @@
+#!/usr/bin/env bash
+# Reset the board over RTS, then print its serial log with the wall-clock time
+# on each line. Run `board-log --help` for the options.
+#
+# The reset comes after the port is open, so the log starts at the first boot
+# line (`espflash monitor` attaches late and misses them). The chip's
+# USB-Serial-JTAG keeps the port through this reset. The RESET button, the
+# power switch or a cable pull drop the board off USB: the log notes it and
+# goes on when the port comes back, so one run covers a whole board check.
+# Colour codes are kept on a terminal and dropped when the output is a pipe or
+# a file.
+#
+# The port belongs to the dialout group. In a login that predates joining the
+# group, run it as `sg dialout -c 'board-log 60'`.
+
+set -Eeuo pipefail
+
+if ! command -v python3 >/dev/null 2>&1; then
+  echo "board-log needs python3" >&2
+  exit 1
+fi
+
+exec python3 - "$@" <<'PY'
+import argparse
+import fcntl
+import os
+import re
+import select
+import struct
+import sys
+import termios
+import time
+import tty
+
+parser = argparse.ArgumentParser(
+    prog="board-log",
+    description="Reset the board, then print its serial log with the time on each line.",
+)
+parser.add_argument(
+    "seconds",
+    nargs="?",
+    type=float,
+    help="stop after this many seconds (default: run until Ctrl-C)",
+)
+parser.add_argument("--no-reset", action="store_true", help="attach without resetting the chip")
+parser.add_argument("--port", default="/dev/ttyACM0", help="the serial port (default: %(default)s)")
+args = parser.parse_args()
+
+ANSI = re.compile(r"\x1b\[[0-9;]*m")
+plain = not sys.stdout.isatty()
+
+
+def say(text):
+    if plain:
+        text = ANSI.sub("", text)
+    sys.stdout.write(f"{time.strftime('%H:%M:%S')} {text}\n")
+    sys.stdout.flush()
+
+
+def open_port():
+    fd = os.open(args.port, os.O_RDWR | os.O_NOCTTY)
+    tty.setraw(fd)
+    return fd
+
+
+def set_line(fd, op, flag):
+    fcntl.ioctl(fd, op, struct.pack("I", flag))
+
+
+try:
+    fd = open_port()
+except OSError as error:
+    sys.exit(f"board-log: cannot open {args.port}: {error.strerror} (not in the dialout group? try sg dialout)")
+
+if not args.no_reset:
+    # RTS with DTR released resets the chip into a normal boot.
+    set_line(fd, termios.TIOCMBIC, termios.TIOCM_DTR)
+    set_line(fd, termios.TIOCMBIS, termios.TIOCM_RTS)
+    time.sleep(0.1)
+    set_line(fd, termios.TIOCMBIC, termios.TIOCM_RTS)
+
+end = None if args.seconds is None else time.time() + args.seconds
+buffer = b""
+try:
+    while end is None or time.time() < end:
+        try:
+            if fd is None:
+                if not os.path.exists(args.port):
+                    time.sleep(0.05)
+                    continue
+                fd = open_port()
+                say("-- port back --")
+            if select.select([fd], [], [], 0.5)[0]:
+                data = os.read(fd, 4096)
+                if not data:
+                    raise OSError("end of file")
+                buffer += data
+                while b"\n" in buffer:
+                    line, buffer = buffer.split(b"\n", 1)
+                    say(line.decode(errors="replace").rstrip())
+        except OSError as error:
+            if fd is not None:
+                try:
+                    os.close(fd)
+                except OSError:
+                    pass
+                fd = None
+                buffer = b""
+                say(f"-- port lost ({error}) --")
+            time.sleep(0.05)
+except KeyboardInterrupt:
+    pass
+PY

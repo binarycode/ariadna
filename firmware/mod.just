@@ -14,6 +14,15 @@ check:
 flash:
     cd {{ quote(source_directory()) }} && { [ ! -f "$ESPUP_EXPORT_FILE" ] || . "$ESPUP_EXPORT_FILE"; } && cargo run --release
 
+# Build, then write the firmware to the board without the monitor (for scripts and agents)
+flash-only: build
+    espflash flash --chip esp32s3 {{ quote(source_directory() / "target/xtensa-esp32s3-none-elf/release/ariadna-firmware") }}
+
 # Show the log of the board (attaches without a reset, so press RESET to see the boot)
 monitor:
     cd {{ quote(source_directory()) }} && espflash monitor --chip esp32s3
+
+# Reset the board and print its log with times, until Ctrl-C or SECONDS (see `board-log --help`)
+[positional-arguments]
+log *ARGS:
+    @board-log "$@"

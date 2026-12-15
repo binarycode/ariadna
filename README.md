@@ -61,20 +61,22 @@ does not run Wokwi.
 
 ## Commands
 
-| Command                    | Action                                       |
-| -------------------------- | -------------------------------------------- |
-| `just fmt`                 | Format the code                              |
-| `just check`               | Format check, clippy and `cargo deny`        |
-| `just test`                | Run the host tests                           |
-| `just ui::bless`           | Update the ui snapshot reference images      |
-| `just firmware::build`     | Build the firmware                           |
-| `just firmware::flash`     | Flash the board                              |
-| `just firmware::monitor`   | Read the serial log                          |
-| `just wokwi::chips`        | Build the custom chips to `wokwi/build`      |
-| `just wokwi::build`        | Build the custom chips and the firmware      |
-| `just wokwi::smoke`        | Boot the firmware headless in Wokwi          |
-| `just wokwi::run SCENARIO` | Run `wokwi/scenarios/SCENARIO.yaml` in Wokwi |
-| `just wokwi::expect TEXT`  | Boot in Wokwi and wait for TEXT in the log   |
+| Command                        | Action                                       |
+| ------------------------------ | -------------------------------------------- |
+| `just fmt`                     | Format the code                              |
+| `just check`                   | Format check, clippy and `cargo deny`        |
+| `just test`                    | Run the host tests                           |
+| `just ui::bless`               | Update the ui snapshot reference images      |
+| `just firmware::build`         | Build the firmware                           |
+| `just firmware::flash`         | Flash the board                              |
+| `just firmware::monitor`       | Read the serial log                          |
+| `just firmware::flash-only`    | Flash the board without the monitor          |
+| `just firmware::log [SECONDS]` | Reset the board and show its log with times  |
+| `just wokwi::chips`            | Build the custom chips to `wokwi/build`      |
+| `just wokwi::build`            | Build the custom chips and the firmware      |
+| `just wokwi::smoke`            | Boot the firmware headless in Wokwi          |
+| `just wokwi::run SCENARIO`     | Run `wokwi/scenarios/SCENARIO.yaml` in Wokwi |
+| `just wokwi::expect TEXT`      | Boot in Wokwi and wait for TEXT in the log   |
 
 See [AGENTS.md](AGENTS.md) for the layout and conventions.
 
