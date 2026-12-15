@@ -6,6 +6,7 @@ steps:
       part-id: "charger"
       name: "usb"
       value: 1
+  - wait-serial: "battery: 3904 mV, usb yes, fast charge"
   - wait-serial: "screen map"
   - set-control:
       part-id: "btn_mode"
