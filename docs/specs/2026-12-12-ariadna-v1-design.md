@@ -76,11 +76,15 @@ SY6970 registers that the firmware uses (from LilyGO `XPowersLib`, `PowersSY6970
 | Register            | Use                                               |
 | ------------------- | ------------------------------------------------- |
 | REG02 bit 7 / bit 6 | ADC start / ADC continuous mode                   |
+| REG04 bits 6:0      | Charge current, 64 mA each step, 3 is 192 mA      |
+| REG07 bits 5:4      | Watchdog, 00 is off                               |
 | REG0E               | VBAT = 2304 + 20 × value mV                       |
 | REG0F               | VSYS                                              |
-| REG11               | VBUS = 2600 + 100 × value mV                      |
+| REG11 bit 7         | VBUS good                                         |
+| REG11 bits 6:0      | VBUS = 2600 + 100 × value mV                      |
 | REG0B bits 4:3      | Charge state: none, pre-charge, fast charge, done |
-| REG0B bits 7:5      | VBUS status                                       |
+| REG0B bits 7:5      | VBUS status, 0 no input                           |
+| REG14 bits 1:0      | Must be 0 (checked at start)                      |
 | REG03 bit 5         | OTG boost                                         |
 
 LilyGO notes: the VBAT reading is not valid while USB power is present. The charge current must stay low (LilyGO
@@ -89,6 +93,10 @@ recommends less than 200 mA). Charging must be off when no battery is connected,
 The firmware sets up the SY6970 once at start (M3a): the watchdog off (REG07 bits 5:4 = 00), the charge current 192 mA
 (REG04 bits 6:0 = 3, bit 7 kept), and the ADC started and continuous (REG02 bits 7 and 6). It first checks that REG14
 bits 1:0 are 0. Without a charger it logs a warning and goes on.
+
+USB power is present when REG0B bits 7:5 are not 0 or REG11 bit 7 is set. Either one is enough. The battery task (5.2)
+reads REG0B, REG0E and REG11 every 30 s and checks REG04 and REG07 each time. If a brown-out or a reset of the charger
+put the old values back, the task sets it up again and logs it.
 
 ### 2.2 GNSS module
 
@@ -233,7 +241,8 @@ waypoints and settings), GNSS commands (power profile, rate) and power-level cha
 `Event::Gnss` and `Event::Tick` in, `Effects { render }` out. M3a adds `Event::Button(ButtonEdge)` in and
 `Effects { render, screen, save_settings, press }` out: `screen` turns the display and backlight on or off,
 `save_settings` asks the main loop to store the settings, and `press` reports the decoded short or long press for the
-log. `App::deadline()` returns when the next button, timeout or save event is due, so the main loop wakes for it. The
+log. M3b adds `Event::Battery(BatteryReading)` and `Event::Fault(Fault::Battery)` in, and the field `Snapshot.battery`,
+which the status bar and the About page read. `App::deadline()` returns when the next button, timeout or save event is due, so the main loop wakes for it. The
 rest comes from later plans.
 
 ### 5.2 Tasks
@@ -262,6 +271,11 @@ rest comes from later plans.
   (esp-hal clears the interrupt status when it arms an edge wait, so an edge between a read and the re-arm would be
   lost). When the channel is full, it keeps the last level and time of the button and sends them when there is room, so
   no release is lost. It logs `buttons: channel full, edges merged`.
+- The battery task (M3b) owns I2C0 after the set-up, which `main` does first. It is async and runs on the high
+  executor. It reads the charger every 30 s, the first time at its start, and checks REG04 and REG07 at each reading.
+  Its `Signal` keeps only the latest event, a reading or the battery fault, because only the newest state matters. The
+  main loop waits with one `select` over five: GNSS updates, button edges, the battery signal, the 1 s ticker and the
+  deadline timer. The battery signal comes after the edges and before the ticker.
 - The main task owns the `App`, the framebuffer and the SPI bus. The display and the SD card share SPI2. Only the main
   task uses the bus, so it needs no lock.
 - The second CPU core is not used in v1.
@@ -480,8 +494,21 @@ while the button is still held. The debounce is 20 ms. The M3a rules (M3 design 
 ### 8.3 Battery
 
 - VBAT comes from SY6970 REG0E. `core` converts the voltage to a percentage with a lithium-ion curve and smooths it.
-- While VBUS is present, the status bar shows "charging" instead of a percentage.
-- The battery task reads every 30 s when active and every 5 min with the screen off.
+- The curve is the open-circuit voltage of a typical lithium-ion cell at 0 %, 10 %, ... 100 %: 3306, 3687, 3741, 3775,
+  3793, 3821, 3884, 3945, 4008, 4086 and 4177 mV. The source is Analog Devices Application Note 4189, Table 1, as Zephyr
+  uses it for `BATTERY_OCV_CURVE_LITHIUM_ION_POLYMER_DEFAULT` (Apache-2.0, read 2026-12-15). The code draws straight
+  lines between the points and rounds down. At or below 3306 mV it gives 0 %, at or above 4177 mV 100 %.
+- The table is for a cell at rest. The device reads under its own load, so the level shows a little low. M5 measures.
+- Smoothing: the smoothed voltage starts at the first reading, and each new reading `x` moves it by a quarter of the
+  difference (`smoothed += (x - smoothed) / 4`, whole numbers). The voltage that the level comes from follows it down at
+  once and follows it up only when the smoothed value is more than 40 mV higher. So noise of 20 mV never raises the
+  level.
+- While VBUS is present, the status bar shows `CHG` instead of a percentage. A reading with USB power, a fault and the
+  start reset both values, so the first reading without USB power shows at once.
+- Before the first reading the status bar shows `--%` in white. After a charger fault it shows `--%` in red. At 20 % and
+  below the percentage is red. About shows the last reading as `3.90 V` without USB power, and `USB, charging`,
+  `USB, charged`, `USB, not charging` or `Charger fault`.
+- The battery task reads every 30 s when active (M3b). The 5 min period with the screen off comes with M5.
 - At start, the firmware sets the charge current to the LilyGO limit and starts the SY6970 ADC.
 
 ### 8.4 Measurement (M5)
@@ -504,12 +531,13 @@ while the button is still held. The debounce is 20 ms. The M3a rules (M3 design 
 - Three `wokwi-pushbutton` parts on GPIO0 (Mode), GPIO12 (Up) and GPIO16 (Down), with keyboard keys. Their bounce stays on, and the scenarios `position` and `screens` pass with it.
 - Custom chips in Rust:
 
-| Chip     | Behavior                                                                                                                                                                                                                                                                                                                                                                                                                        |
-| -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `st7796` | SPI device with DC pin and a 222 × 480 framebuffer. It implements the commands that the firmware driver sends (SWRESET, SLPIN, SLPOUT, MADCTL, COLMOD, INVON, CASET, RASET with the offset, RAMWR, DISPON, DISPOFF). It also accepts LilyGO's vendor commands and ignores their data. It models inversion (colours inverted without INVON) and the BGR bit. The image dims when the backlight pin stays low for more than 3 ms. |
-| `gnss`   | Replays a GPX track that is built into the chip (the Morning Ride, heart rate removed) as NMEA over UART at a fixed 115200 baud, like a u-blox M10. It answers `CFG-VALSET` frames with `ACK-ACK` for the 14 keys that the firmware sets and with `ACK-NAK` (nothing applied) for any other key. Slider controls: `speed` (1 to 20 track seconds for each burst) and `signal` (0 silent, 1 no fix, 2 fix).                      |
-| `sy6970` | I2C device at 0x6A with the registers in 2.1. Slider controls set the battery voltage and switch USB power on and off.                                                                                                                                                                                                                                                                                                          |
+| Chip     | Behavior                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `st7796` | SPI device with DC pin and a 222 × 480 framebuffer. It implements the commands that the firmware driver sends (SWRESET, SLPIN, SLPOUT, MADCTL, COLMOD, INVON, CASET, RASET with the offset, RAMWR, DISPON, DISPOFF). It also accepts LilyGO's vendor commands and ignores their data. It models inversion (colours inverted without INVON) and the BGR bit. The image dims when the backlight pin stays low for more than 3 ms.                                             |
+| `gnss`   | Replays a GPX track that is built into the chip (the Morning Ride, heart rate removed) as NMEA over UART at a fixed 115200 baud, like a u-blox M10. It answers `CFG-VALSET` frames with `ACK-ACK` for the 14 keys that the firmware sets and with `ACK-NAK` (nothing applied) for any other key. Slider controls: `speed` (1 to 20 track seconds for each burst) and `signal` (0 silent, 1 no fix, 2 fix).                                                                  |
+| `sy6970` | I2C device at 0x6A with the registers in 2.1 (21 registers, REG00 to REG14). The registers from REG0B are read only. Controls: `vbat` (slider, 3000 to 4400 mV in steps of 20, default 3900) and `usb` (0 or 1, default 0). The ADC registers REG0E, REG0F and REG11 read 0 until the firmware sets REG02 bit 6 or 7, like the real chip. The chip rounds to its steps, so 3900 mV reads back as 3904 mV (REG0E 80), which is 63 %. With `usb` at 1 it reports fast charge. |
 
+- `set-control` in a scenario reaches the controls of custom chips (confirmed 2026-12-15 in M3b: `part-id: "charger"`, `name: "usb"`; the scenario `screens` sets `usb` to 1 first and waits for `battery: 3904 mV, usb yes, fast charge`).
 - Touch cannot be simulated: Wokwi does not send pointer input to custom chips.
 - Wokwi runs the CPU at about 8 MHz by default. Rendering is slow in the simulator. Host tests and the real board
   measure rendering speed.

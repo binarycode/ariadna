@@ -4,7 +4,7 @@ Ariadna is a handheld GPS navigator for hiking. It shows your position on an off
 a long time on one charge. The firmware is written in Rust with esp-hal and Embassy.
 
 The design is in [`docs/specs/2026-12-12-ariadna-v1-design.md`](docs/specs/2026-12-12-ariadna-v1-design.md). Work is
-split into milestones, and each one has a plan in [`docs/plans/`](docs/plans/). This repo is at milestone M3a, buttons, screens and settings. It has:
+split into milestones, and each one has a plan in [`docs/plans/`](docs/plans/). This repo is at milestone M3b, buttons, screens, settings and battery. It has:
 
 - Three buttons: Mode (GPIO0), Up (GPIO12) and Down (GPIO16), with short and long presses.
 - Five screens: Map, Position, Trip, Navigate and Settings. Map, Trip and Navigate are placeholders. Mode goes to the
@@ -20,9 +20,11 @@ split into milestones, and each one has a plan in [`docs/plans/`](docs/plans/). 
   screen shows dashes and `NO GNSS`.
 - The Wokwi `gnss` chip: a u-blox M10 that replays a recorded ride. Its controls are `speed` (1 to 20 track seconds for
   each burst) and `signal` (0 silent, 1 no fix, 2 fix).
+- The battery: the SY6970 charger on I2C0, read every 30 s. The status bar shows the level (`87%`, red at 20 % and
+  below), `CHG` with USB power, or `--%` before the first reading and after a charger fault. About shows the voltage
+  or the charging state.
+- The Wokwi `sy6970` chip: the charger at 0x6A. Its controls are `vbat` (3000 to 4400 mV) and `usb` (0 or 1).
 - The Wokwi scenarios `display`, `position` and `screens`.
-
-The battery comes in M3b.
 
 M0 was the foundation: the workspaces, the tooling, CI and a firmware that boots. Font notices are in
 [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
