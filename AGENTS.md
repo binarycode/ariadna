@@ -18,7 +18,7 @@ ariadna/
 │   │   ├── src/settings.rs           settings, keys and stored values (exists)
 │   │   ├── src/geo/                  coordinate formats: DMS, UTM (exists)
 │   │   ├── src/battery.rs            battery readings, voltage table, smoothing (exists)
-│   ├── src/time.rs, units.rs     instants and unit formats (exists)
+│   │   ├── src/time.rs, units.rs     instants and unit formats (exists)
 │   │   └── tests/data/               recorded NMEA logs, with their sources and licences
 │   ├── map/                          later
 │   └── ui/                           ariadna-ui, no_std, depends on core (exists)
