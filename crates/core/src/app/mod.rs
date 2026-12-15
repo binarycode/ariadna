@@ -12,6 +12,7 @@ use crate::buttons::ButtonEdge;
 use crate::buttons::ButtonEvent;
 use crate::buttons::Decoder;
 use crate::gnss::GnssUpdate;
+use crate::settings::SettingKey;
 use crate::settings::Settings;
 use crate::time::Instant;
 
@@ -19,6 +20,7 @@ use crate::time::Instant;
 pub const SILENCE_MS: u64 = 5_000;
 /// Rows of the Settings screen: the five settings, then About.
 pub const SETTINGS_ROWS: usize = 6;
+const _: () = assert!(SETTINGS_ROWS == SettingKey::ALL.len() + 1);
 /// Milliseconds from a change of the settings to their save, when no GNSS
 /// update comes first.
 pub const SAVE_FALLBACK_MS: u64 = 2_000;

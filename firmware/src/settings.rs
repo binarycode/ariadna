@@ -34,10 +34,13 @@ type Region = BlockingAsync<FlashRegion<'static, 'static>>;
 type Map = MapStorage<u8, Region, Cache<Uncached, Uncached, Uncached, u8>>;
 type StorageError = sequential_storage::Error<PartitionError>;
 
-/// The `u8` key and the largest value (2 bytes), rounded up to the 4-byte
-/// flash word. `FlashRegion` copies through its own aligned buffer, so this
-/// one needs no alignment.
-const DATA_BUFFER_LEN: usize = 4;
+/// `sequential-storage` reads every item it passes into this buffer while it
+/// searches, so an item larger than the buffer gives `BufferTooSmall` for all
+/// keys. It is generous on purpose: items written by a later firmware with
+/// wider values must not stop this build from reading its own keys. It lives
+/// on the stack of `fetch` and `write`. `FlashRegion` copies through its own
+/// aligned buffer, so this one needs no alignment.
+const DATA_BUFFER_LEN: usize = 32;
 /// The bytes that the check for a blank partition reads at a time.
 const BLANK_CHUNK_LEN: u32 = 256;
 const ERASED: u8 = 0xFF;
@@ -131,7 +134,8 @@ impl Store {
                         log::warn!("settings: bad value for {}, default used", key.name());
                     }
                 }
-                // An entry of another size than the key's kind.
+                // An entry shorter than the key's kind. A longer entry is
+                // not an error: the value is read from its first bytes.
                 Err(sequential_storage::Error::SerializationError(_)) => {
                     found = true;
                     log::warn!("settings: bad value for {}, default used", key.name());
