@@ -5,6 +5,7 @@ members = [
   "wokwi/chips/api",
   "wokwi/chips/gnss",
   "wokwi/chips/st7796",
+  "wokwi/chips/sy6970",
 ]
 exclude = ["firmware"]
 resolver = "3"

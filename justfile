@@ -24,7 +24,7 @@ fmt:
 check:
     treefmt --ci
     cargo clippy --workspace --all-targets -- -D warnings
-    cargo clippy --release --target wasm32-unknown-unknown -p ariadna-wokwi-api -p ariadna-chip-st7796 -p ariadna-chip-gnss -- -D warnings
+    cargo clippy --release --target wasm32-unknown-unknown -p ariadna-wokwi-api -p ariadna-chip-st7796 -p ariadna-chip-gnss -p ariadna-chip-sy6970 -- -D warnings
     cargo deny check
     just firmware::check
 
