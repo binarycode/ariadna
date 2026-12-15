@@ -162,6 +162,9 @@ The edge carries its level, not only "something changed", so a lost edge cannot 
 go through a channel that holds 32. A full channel drops the new edge and logs a warning once. Normal use never fills
 it: a press with bounce gives a handful of edges, and the main task takes them between frames.
 
+> Superseded during M3a: the channel holds 128 edges, and on a full channel the edge stays pending and is sent when
+> there is room, so bounce merges. The warning is `buttons: channel full, edges merged`. See main spec 5.2.
+
 The decoder in `core` turns the edges of each button into presses. Requirements:
 
 - Bounce of up to 20 ms around an edge gives one press and one release. Wokwi pushbuttons bounce by default
@@ -477,7 +480,7 @@ Tasks on the high-priority `InterruptExecutor` (the one that M2 starts for GNSS)
   executor, as the UART is), then sends one reading every 30 s into its channel.
 
 Each producer has its own channel, and the main task waits on all of them with `select`: the GNSS channel drops the
-oldest update when full (as in M2), the button channel drops the newest edge (4.2), and the battery channel keeps
+oldest update when full (as in M2), the button channel drops the newest edge (4.2; superseded, see main spec 5.2), and the battery channel keeps
 the latest reading. This replaces the single `Channel<Event>` of main spec 5.2; the builder updates the spec.
 
 Main task:

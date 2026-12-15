@@ -15,7 +15,8 @@ ariadna/
 │   │   ├── src/app/                  App state machine: events, effects, screens, presses (exists)
 │   │   ├── src/buttons.rs            button decoder: debounce, short and long presses (exists)
 │   │   ├── src/settings.rs           settings, keys and stored values (exists)
-│   │   ├── src/time.rs, units.rs     time offset, local time and unit formats (exists)
+│   │   ├── src/geo/                  coordinate formats: DMS, UTM (exists)
+│   │   ├── src/time.rs, units.rs     instants and unit formats (exists)
 │   │   └── tests/data/               recorded NMEA logs, with their sources and licences
 │   ├── map/                          later
 │   └── ui/                           ariadna-ui, no_std, depends on core (exists)

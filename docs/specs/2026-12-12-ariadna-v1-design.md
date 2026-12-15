@@ -256,12 +256,12 @@ rest comes from later plans.
 - The button task records the time of each GPIO edge only. Debounce and short or long press detection are pure code in
   `core`.
 - M3a has one channel for each producer, not one shared channel: GNSS updates (8 slots) and button edges (128 slots).
-  The main loop waits with one `select` on the edge channel, the GNSS channel, the 1 s ticker and the deadline timer,
-  in this order, so the edges of a bounce are applied before the ticker. The `App` reads a button edge at the edge's
-  own time. The button task waits on the pin levels, not on edges (esp-hal clears the interrupt status when it arms an
-  edge wait, so an edge between a read and the re-arm would be lost). When the channel is full, it keeps the last
-  level and time of the button and sends them when there is room, so no release is lost. It logs `buttons: channel
-full, edges merged`.
+  The main loop waits with one `select` on the GNSS channel, the edge channel, the 1 s ticker and the deadline timer.
+  The edge channel comes before the ticker and the deadline timer, so the edges of a bounce are applied before the
+  tick. The `App` reads a button edge at the edge's own time. The button task waits on the pin levels, not on edges
+  (esp-hal clears the interrupt status when it arms an edge wait, so an edge between a read and the re-arm would be
+  lost). When the channel is full, it keeps the last level and time of the button and sends them when there is room, so
+  no release is lost. It logs `buttons: channel full, edges merged`.
 - The main task owns the `App`, the framebuffer and the SPI bus. The display and the SD card share SPI2. Only the main
   task uses the bus, so it needs no lock.
 - The second CPU core is not used in v1.
@@ -426,7 +426,6 @@ while the button is still held. The debounce is 20 ms. The M3a rules (M3 design 
   off closes a menu without a change.
 - The screen timeout counts from the later of the start and the last button edge. A held button keeps the screen on.
   GNSS updates do not.
-
 - One table in the board code maps the GPIO pins to the roles. The order was checked on the real board on 2026-12-15.
 - GPIO0 is a strapping pin. Pressed at power-on, it starts download mode. After the start it is a normal input.
 
