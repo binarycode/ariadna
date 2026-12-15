@@ -30,6 +30,8 @@ const REG14: u8 = 0x14;
 
 /// REG02 bit 7: start a conversion. Bit 6: convert continuously.
 const REG02_ADC_START_CONTINUOUS: u8 = 0b1100_0000;
+/// REG02 bit 6 alone: the setting that stays, which `check` looks at.
+const REG02_ADC_CONTINUOUS: u8 = 0b0100_0000;
 /// REG04 bits 6:0: the charge current in steps of 64 mA.
 const REG04_CURRENT_MASK: u8 = 0x7F;
 const CURRENT_STEP_MA: u16 = 64;
@@ -112,6 +114,7 @@ pub struct SetUp {
 #[derive(Copy)]
 #[derive(PartialEq)]
 pub struct Lost {
+    pub reg02: u8,
     pub reg04: u8,
     pub reg07: u8,
 }
@@ -169,17 +172,22 @@ impl<B: Bus> Sy6970<B> {
         Ok(BatteryReading::from_registers(reg0b, reg0e, reg11))
     }
 
-    /// Whether the chip still holds the settings of `set_up`. A chip that
-    /// lost them (a reset of its registers) is set up again, and the values
-    /// found come back as [`Lost`].
+    /// Whether the chip still holds the settings of `set_up`: the continuous
+    /// ADC, the charge current and the watchdog off. A chip that lost any of
+    /// them (a reset of its registers, or a set-up that an I2C error cut
+    /// short) is set up again, and the values found come back as [`Lost`].
     pub async fn check(&mut self) -> Result<Option<Lost>, Error> {
+        let reg02 = self.read(REG02).await?;
         let reg04 = self.read(REG04).await?;
         let reg07 = self.read(REG07).await?;
-        if reg04 & REG04_CURRENT_MASK == REG04_CURRENT && reg07 & REG07_WATCHDOG_MASK == 0 {
+        if reg02 & REG02_ADC_CONTINUOUS != 0
+            && reg04 & REG04_CURRENT_MASK == REG04_CURRENT
+            && reg07 & REG07_WATCHDOG_MASK == 0
+        {
             return Ok(None);
         }
         self.set_up().await?;
-        Ok(Some(Lost { reg04, reg07 }))
+        Ok(Some(Lost { reg02, reg04, reg07 }))
     }
 }
 

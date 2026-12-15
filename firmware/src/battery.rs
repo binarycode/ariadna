@@ -84,7 +84,8 @@ impl Rounds {
         if self.set_up {
             if let Some(lost) = charger.check().await? {
                 log::warn!(
-                    "battery: charger reset (REG04 {:#04x}, REG07 {:#04x}), set up again",
+                    "battery: charger reset (REG02 {:#04x}, REG04 {:#04x}, REG07 {:#04x}), set up again",
+                    lost.reg02,
                     lost.reg04,
                     lost.reg07
                 );

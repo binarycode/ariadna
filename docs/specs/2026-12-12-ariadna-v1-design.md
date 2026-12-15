@@ -83,7 +83,7 @@ SY6970 registers that the firmware uses (from LilyGO `XPowersLib`, `PowersSY6970
 | REG11 bit 7         | VBUS good                                         |
 | REG11 bits 6:0      | VBUS = 2600 + 100 × value mV                      |
 | REG0B bits 4:3      | Charge state: none, pre-charge, fast charge, done |
-| REG0B bits 7:5      | VBUS status, 0 no input                           |
+| REG0B bits 7:5      | VBUS status, 0 no input, 7 OTG boost              |
 | REG14 bits 1:0      | Must be 0 (checked at start)                      |
 | REG03 bit 5         | OTG boost                                         |
 
@@ -94,9 +94,10 @@ The firmware sets up the SY6970 once at start (M3a): the watchdog off (REG07 bit
 (REG04 bits 6:0 = 3, bit 7 kept), and the ADC started and continuous (REG02 bits 7 and 6). It first checks that REG14
 bits 1:0 are 0. Without a charger it logs a warning and goes on.
 
-USB power is present when REG0B bits 7:5 are not 0 or REG11 bit 7 is set. Either one is enough. The battery task (5.2)
-reads REG0B, REG0E and REG11 every 30 s and checks REG04 and REG07 each time. If a brown-out or a reset of the charger
-put the old values back, the task sets it up again and logs it.
+USB power is present when REG0B bits 7:5 are not 0 or REG11 bit 7 is set. Either one is enough, except that VBUS
+status 7 (the OTG boost, which runs from the battery and drives VBUS itself) is never USB power. The battery task (5.2)
+reads REG0B, REG0E and REG11 every 30 s and checks REG02 bit 6, REG04 and REG07 each time. If a brown-out or a reset
+of the charger put the old values back, or an I2C error cut a set-up short, the task sets it up again and logs it.
 
 Board check on 2026-12-15 (M3b), with the user. At start REG14 read 0x0c (bits 1:0 are 0), and the set-up line came
 before `boot ok`. On USB with the battery switch off, a reading came every 30 s for 150 s: 4204, 4224, 4224, 4204 and
@@ -281,10 +282,10 @@ rest comes from later plans.
   lost). When the channel is full, it keeps the last level and time of the button and sends them when there is room, so
   no release is lost. It logs `buttons: channel full, edges merged`.
 - The battery task (M3b) owns I2C0 after the set-up, which `main` does first. It is async and runs on the high
-  executor. It reads the charger every 30 s, the first time at its start, and checks REG04 and REG07 at each reading.
-  Its `Signal` keeps only the latest event, a reading or the battery fault, because only the newest state matters. The
-  main loop waits with one `select` over five: GNSS updates, button edges, the battery signal, the 1 s ticker and the
-  deadline timer. The battery signal comes after the edges and before the ticker.
+  executor. It reads the charger every 30 s, the first time at its start, and checks REG02 bit 6, REG04 and REG07 at
+  each reading. Its `Signal` keeps only the latest event, a reading or the battery fault, because only the newest state
+  matters. The main loop waits with one `select` over five: GNSS updates, button edges, the battery signal, the 1 s
+  ticker and the deadline timer. The battery signal comes after the edges and before the ticker.
 - The main task owns the `App`, the framebuffer and the SPI bus. The display and the SD card share SPI2. Only the main
   task uses the bus, so it needs no lock.
 - The second CPU core is not used in v1.

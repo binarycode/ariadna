@@ -49,7 +49,10 @@ impl BatteryReading {
         } else {
             Some(2304 + 20 * u16::from(raw))
         };
-        let usb = reg0b >> 5 != 0 || reg11 & 0x80 != 0;
+        // REG0B bits 7:5: 0 no input, 7 the OTG boost (from the battery),
+        // any other value an input on VBUS.
+        let vbus_status = reg0b >> 5;
+        let usb = vbus_status != 7 && (vbus_status != 0 || reg11 & 0x80 != 0);
         let charge = match (reg0b >> 3) & 0b11 {
             0 => ChargeState::NotCharging,
             1 => ChargeState::PreCharge,
@@ -205,6 +208,16 @@ mod tests {
             BatteryReading::from_registers(0b0010_1000, 80, 0).charge,
             ChargeState::PreCharge
         );
+    }
+
+    #[test]
+    fn boost_output_is_not_usb_power() {
+        // VBUS status 7 is the OTG boost, which runs from the battery; the
+        // boost also drives VBUS, so REG11 bit 7 may be set.
+        let boost = BatteryReading::from_registers(0b1110_0000, 80, 0x80 | 24);
+        assert!(!boost.usb);
+        assert_eq!(boost.vbat_mv, Some(3904));
+        assert!(BatteryReading::from_registers(0b1100_0000, 80, 0).usb);
     }
 
     #[test]
