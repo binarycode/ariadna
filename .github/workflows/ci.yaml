@@ -17,44 +17,50 @@ permissions:
 env:
   CARGO_TERM_COLOR: always
   CARGO_INCREMENTAL: "0"
-  RUSTC_WRAPPER: sccache
-  SCCACHE_GHA_ENABLED: "true"
 
 jobs:
-  ci:
-    name: Build and Test
+  check:
+    name: Check
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
     steps:
       - name: Checkout code
-        uses: actions/checkout@v6.0.1
+        uses: actions/checkout@8e8c483db84b4bee98b60c0593521ed34d9990e8 # v6.0.1
 
       - name: Install Devbox
-        uses: jetify-com/devbox-install-action@v0.14.0
+        uses: jetify-com/devbox-install-action@05e954310554b6122a26b4880d69937f61b1eb2e # v0.16.0
         with:
           enable-cache: true
 
-      - name: Cache ESP32 toolchain
-        uses: actions/cache@v5
+      - name: Cache toolchains
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
         with:
-          path: .devbox/.rustup/toolchains
-          key: v0-rust-esp-toolchain
+          path: |
+            .devbox/.rustup
+            .devbox/.cargo
+          key: v1-toolchains-${{ hashFiles('rust-toolchain.toml', 'firmware/rust-toolchain.toml', 'justfile') }}
 
-      - run: devbox run -- just init
+      - name: Install toolchains
+        run: devbox run -- just init
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Cache Rust compilation
-        uses: Swatinem/rust-cache@151eeee51b94b648db7d5aa68ce6a3cad1ddea4e
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
+          workspaces: |
+            . -> target
+            firmware -> target
           cmd-format: devbox run -- {0}
-
-      - name: Run sccache-cache
-        uses: mozilla-actions/sccache-action@v0.0.9
-
-      - name: Run formatting check
-        run: devbox run -- just fmt
 
       - name: Run checks
         run: devbox run -- just check
 
       - name: Run tests
         run: devbox run -- just test
+
+      - name: Build Wokwi chips
+        run: devbox run -- just wokwi::chips
+
+      - name: Build firmware
+        run: devbox run -- just firmware::build

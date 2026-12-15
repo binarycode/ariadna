@@ -1,30 +1,18 @@
 [workspace]
-members = ["firmware", "gnss-emulator"]
+members = [
+  "crates/core",
+  "crates/ui",
+  "wokwi/chips/api",
+  "wokwi/chips/gnss",
+  "wokwi/chips/st7796",
+]
+exclude = ["firmware"]
 resolver = "3"
 
 [workspace.package]
 version = "0.1.0"
 edition = "2024"
-rust-version = "1.88"
+rust-version = "1.100"
 license = "MIT"
 authors = ["Igor Sidorov"]
 repository = "https://github.com/binarycode/ariadna"
-description = "Simple navigation gadget"
-readme = "README.md"
-
-[workspace.dependencies]
-mockall = "0.14"
-anyhow = "1.0"
-
-[profile.release]
-codegen-units = 1
-incremental = false
-lto = "fat"
-opt-level = "s"
-overflow-checks = false
-
-[profile.release.package.gnss-emulator]
-opt-level = "s"
-
-[profile.dev]
-opt-level = "s"

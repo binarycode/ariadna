@@ -16,5 +16,10 @@ Thumbs.db
 # Rust
 /target/
 
-# ESP-IDF
-/.embuild/
+/firmware/target/
+
+# Wokwi chips built by just wokwi::chips
+/wokwi/build/
+
+# Snapshot test output of a failed comparison
+*.actual.png

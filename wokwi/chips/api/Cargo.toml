@@ -1,0 +1,12 @@
+[package]
+name = "ariadna-wokwi-api"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+
+# The Wokwi imports exist only in the simulator, so host builds do not use the crate
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+wokwi_chip_ll = "0.2.0"

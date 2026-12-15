@@ -1,0 +1,9 @@
+# The Wokwi chips. The simulator calls the callbacks through the function table. Rust no longer passes
+# --allow-undefined to wasm-ld, so the Wokwi functions only become imports with --import-undefined.
+[target.wasm32-unknown-unknown]
+rustflags = [
+  "-C",
+  "link-arg=--export-table",
+  "-C",
+  "link-arg=--import-undefined",
+]

@@ -1,0 +1,76 @@
+{
+  "version": 1,
+  "author": "ariadna",
+  "editor": "wokwi",
+  "parts": [
+    {
+      "type": "board-esp32-s3-devkitc-1",
+      "id": "esp",
+      "top": 0,
+      "left": 0,
+      "attrs": {
+        "flashSize": "16",
+        "psramSize": "8",
+        "psramType": "octal",
+        "serialInterface": "USB_SERIAL_JTAG"
+      }
+    },
+    {
+      "type": "chip-st7796",
+      "id": "lcd",
+      "top": 0,
+      "left": 300,
+      "attrs": {}
+    },
+    {
+      "type": "chip-gnss",
+      "id": "gps",
+      "top": 0,
+      "left": 600,
+      "attrs": {}
+    },
+    {
+      "type": "wokwi-pushbutton",
+      "id": "btn_up",
+      "top": 300,
+      "left": 300,
+      "attrs": {"color": "blue", "key": "ArrowUp", "label": "Up"}
+    },
+    {
+      "type": "wokwi-pushbutton",
+      "id": "btn_down",
+      "top": 380,
+      "left": 300,
+      "attrs": {"color": "blue", "key": "ArrowDown", "label": "Down"}
+    },
+    {
+      "type": "wokwi-pushbutton",
+      "id": "btn_mode",
+      "top": 380,
+      "left": -150,
+      "attrs": {"color": "green", "key": "m", "label": "Mode"}
+    }
+  ],
+  "connections": [
+    ["esp:17", "lcd:MOSI", "green", []],
+    ["esp:18", "lcd:SCK", "orange", []],
+    ["esp:39", "lcd:CS", "blue", []],
+    ["esp:9", "lcd:DC", "violet", []],
+    ["esp:47", "lcd:RST", "white", []],
+    ["esp:48", "lcd:BL", "yellow", []],
+    ["esp:8", "lcd:MISO", "gray", []],
+    ["esp:3V3.1", "lcd:VCC", "red", []],
+    ["esp:GND.1", "lcd:GND", "black", []],
+    ["esp:RX", "gps:TX", "cyan", []],
+    ["esp:TX", "gps:RX", "magenta", []],
+    ["esp:3V3.2", "gps:VCC", "red", []],
+    ["esp:GND.2", "gps:GND", "black", []],
+    ["esp:12", "btn_up:1.l", "blue", []],
+    ["esp:GND.3", "btn_up:2.l", "black", []],
+    ["esp:16", "btn_down:1.l", "blue", []],
+    ["esp:GND.4", "btn_down:2.l", "black", []],
+    ["esp:0", "btn_mode:1.l", "green", []],
+    ["esp:GND.3", "btn_mode:2.l", "black", []]
+  ],
+  "dependencies": {}
+}

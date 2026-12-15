@@ -1,9 +1,20 @@
-[target.xtensa-esp32s3-espidf]
-linker = "ldproxy"
-rustflags = ["--cfg", "espidf_time64"]
+[target.xtensa-esp32s3-none-elf]
+runner = "espflash flash --monitor --chip esp32s3"
+
+[build]
+# --no-warn-rwx-segments: the linker script of esp-bootloader-esp-idf puts `.rotext_dummy`, an empty placeholder that
+# ld marks writable, into the same segment as `.text` in flash, so ld warns about a writable and executable segment.
+# Flash is read-only on the chip, and the image espflash writes has no segment permissions.
+rustflags = [
+  "-C",
+  "link-arg=-nostartfiles",
+  "-C",
+  "link-arg=-Wl,--no-warn-rwx-segments",
+]
+target = "xtensa-esp32s3-none-elf"
 
 [unstable]
-build-std = ["std", "panic_abort"]
+build-std = ["alloc", "core"]
 
 [env]
-MCU = "esp32s3"
+ESP_LOG = "info"

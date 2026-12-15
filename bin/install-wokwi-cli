@@ -1,0 +1,55 @@
+#!/usr/bin/env bash
+
+set -Eeuo pipefail
+
+version="0.29.1"
+dest="${DEVBOX_PROJECT_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}/.devbox/bin/wokwi-cli"
+
+if [ -x "$dest" ] && [ "$("$dest" --version 2>/dev/null | head -n1 | grep -o '[0-9][0-9.]*' | head -n1)" = "$version" ]; then
+  exit 0
+fi
+
+# sha256 of the release assets of wokwi-cli v0.29.1 (GitHub release metadata)
+case "$(uname -s) $(uname -m)" in
+"Linux x86_64")
+  asset="wokwi-cli-linuxstatic-x64"
+  sha256="3c9d6da007d008a3822ab468318037285440055132c59fd659d7306e40f14258"
+  ;;
+"Linux aarch64")
+  asset="wokwi-cli-linuxstatic-arm64"
+  sha256="ef442aad00f5cc2878dd239e77b1b3ca72c3f3292390b151b0d8818733b3eeee"
+  ;;
+"Darwin arm64")
+  asset="wokwi-cli-macos-arm64"
+  sha256="94da96ee53af922506f0e4d3eb9bec0684a786c8fe27dc114cc84d27f653eb3d"
+  ;;
+"Darwin x86_64")
+  asset="wokwi-cli-macos-x64"
+  sha256="27642917590f25f8d7671e5542cd9280a0397b9e326f336c14f72f4a26996cb3"
+  ;;
+*)
+  # Not an error: `just init` goes on and sets up the host tests.
+  echo "warning: no wokwi-cli build for $(uname -s) $(uname -m), the Wokwi recipes will not work on this host" >&2
+  exit 0
+  ;;
+esac
+
+mkdir -p "$(dirname "$dest")"
+tmp="$(mktemp "$dest.XXXXXX")"
+trap 'rm -f "$tmp"' EXIT
+
+curl -fsSL --retry 3 "https://github.com/wokwi/wokwi-cli/releases/download/v${version}/${asset}" -o "$tmp"
+
+if command -v sha256sum >/dev/null 2>&1; then
+  actual="$(sha256sum "$tmp" | cut -d' ' -f1)"
+else
+  actual="$(shasum -a 256 "$tmp" | cut -d' ' -f1)"
+fi
+
+if [ "$actual" != "$sha256" ]; then
+  echo "wokwi-cli checksum mismatch: expected $sha256, got $actual" >&2
+  exit 1
+fi
+
+chmod +x "$tmp"
+mv -f "$tmp" "$dest"

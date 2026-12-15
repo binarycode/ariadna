@@ -1,0 +1,19 @@
+# Each recipe line is its own shell, so the esp linker is put on PATH on the same line as the command.
+# The devbox init_hook only sources the file at shell start, before `just init` has created it.
+
+# Build the release firmware
+build:
+    cd {{ quote(source_directory()) }} && { [ ! -f "$ESPUP_EXPORT_FILE" ] || . "$ESPUP_EXPORT_FILE"; } && cargo build --release
+
+# Run clippy and cargo-deny on the firmware
+check:
+    cd {{ quote(source_directory()) }} && { [ ! -f "$ESPUP_EXPORT_FILE" ] || . "$ESPUP_EXPORT_FILE"; } && cargo clippy --release -- -D warnings
+    cd {{ quote(source_directory()) }} && cargo deny check --config ../deny.toml
+
+# Build, flash the board over USB, then show its log
+flash:
+    cd {{ quote(source_directory()) }} && { [ ! -f "$ESPUP_EXPORT_FILE" ] || . "$ESPUP_EXPORT_FILE"; } && cargo run --release
+
+# Show the log of the board (attaches without a reset, so press RESET to see the boot)
+monitor:
+    cd {{ quote(source_directory()) }} && espflash monitor --chip esp32s3

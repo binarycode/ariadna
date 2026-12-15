@@ -1,0 +1,6 @@
+{
+  "name": "ST7796",
+  "author": "Igor Sidorov",
+  "pins": ["VCC", "GND", "CS", "DC", "RST", "MOSI", "SCK", "MISO", "BL"],
+  "display": {"width": 222, "height": 480}
+}

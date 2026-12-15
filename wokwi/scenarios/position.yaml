@@ -1,0 +1,19 @@
+name: Position screen
+version: 1
+author: Igor Sidorov
+steps:
+  - wait-serial: "screen map"
+  - set-control:
+      part-id: "btn_mode"
+      name: "pressed"
+      value: 1
+  - delay: 200ms
+  - set-control:
+      part-id: "btn_mode"
+      name: "pressed"
+      value: 0
+  - wait-serial: "screen position"
+  - wait-serial: "position 06:34:25"
+  - take-screenshot:
+      part-id: "lcd"
+      compare-with: "../../crates/ui/tests/snapshots/position_ride.png"

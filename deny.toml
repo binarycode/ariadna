@@ -1,0 +1,35 @@
+[graph]
+targets = [
+  "x86_64-unknown-linux-gnu",
+  "aarch64-apple-darwin",
+  "xtensa-esp32s3-none-elf",
+  "wasm32-unknown-unknown",
+]
+
+[licenses]
+allow = [
+  "MIT",
+  "Apache-2.0",
+  "BSD-2-Clause",
+  "BSD-3-Clause",
+  "ISC",
+  "Zlib",
+  "Unicode-3.0",
+]
+confidence-threshold = 0.8
+
+# The crate ships a LICENSE file that points to the MIT and Apache-2.0 files
+[[licenses.clarify]]
+crate = "u8g2-fonts"
+expression = "MIT OR Apache-2.0"
+license-files = [{ path = "LICENSE", hash = 0xdce28c5d }]
+
+[bans]
+multiple-versions = "warn"
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+
+[advisories]
+unmaintained = "workspace"

@@ -1,85 +1,100 @@
 # Ariadna
 
-Simple GNSS navigation device based on ESP32-S3.
+Ariadna is a handheld GPS navigator for hiking. The firmware is Rust on esp-hal and Embassy, and it runs on a LilyGO
+T-Display S3 Pro. The design is in [`docs/specs/2026-12-12-ariadna-v1-design.md`](docs/specs/2026-12-12-ariadna-v1-design.md).
 
-## Project Structure
+## Layout
 
-- `firmware/` - Main ESP32-S3 firmware (Xtensa target)
-- `gnss-emulator/` - GNSS emulator (WebAssembly target)
+Parts marked "later" do not exist yet. Do not create them unless the plan of the current milestone says so.
+
+```
+ariadna/
+├── Cargo.toml, rust-toolchain.toml   root workspace, stable Rust 1.100.0
+├── crates/
+│   ├── core/                         ariadna-core, no_std (exists)
+│   │   ├── src/app/                  App state machine: events, effects, screens, presses (exists)
+│   │   ├── src/buttons.rs            button decoder: debounce, short and long presses (exists)
+│   │   ├── src/settings.rs           settings, keys and stored values (exists)
+│   │   ├── src/geo/                  coordinate formats: DMS, UTM (exists)
+│   │   ├── src/time.rs, units.rs     instants and unit formats (exists)
+│   │   └── tests/data/               recorded NMEA logs, with their sources and licences
+│   ├── map/                          later
+│   └── ui/                           ariadna-ui, no_std, depends on core (exists)
+│       └── src/                      screens (position, settings, about, placeholders), menu, status bar (exists)
+├── firmware/                         separate workspace, esp toolchain (exists)
+│   ├── src/gnss.rs                   GNSS task: runs the `core` link on the UART (exists)
+│   ├── src/buttons.rs                buttons task: waits on the pin levels, sends edges (exists)
+│   ├── src/settings.rs               settings in the `nvs` partition with sequential-storage (exists)
+│   ├── src/clock.rs                  task time as `core` instants (exists)
+│   └── src/board/                    ST7796 driver, backlight, buttons, SY6970 set-up, GNSS UART (exists)
+├── tools/mapgen/                     later
+├── wokwi/                            wokwi.toml, diagram.json, mod.just (exists)
+│   ├── chips/api/                    ariadna-wokwi-api, safe Wokwi chip API, wasm32 only (exists)
+│   ├── chips/st7796/                 ariadna-chip-st7796, the display chip (exists)
+│   ├── chips/gnss/                   ariadna-chip-gnss, the GNSS module chip (exists)
+│   ├── scenarios/                    wokwi-cli scenario files: display, position, screens (exists)
+│   ├── chips/sy6970/                 later
+│   └── sdcard/                       later
+├── docs/specs/, docs/plans/          design and one plan per milestone
+├── devbox.json, justfile, treefmt.toml, rustfmt.toml
+└── .github/workflows/ci.yaml
+```
+
+Dependencies point down only: `firmware` → `ui` → `map` → `core`. `core` has no graphics and no hardware dependencies.
+Only `firmware` touches hardware.
+
+## Toolchains
+
+- The root workspace uses stable Rust 1.100.0 (`rust-toolchain.toml`). It holds `crates/*` and `wokwi/chips/*`. The
+  chips also build for `wasm32-unknown-unknown`, with the linker flags in `.cargo/config.toml`.
+- `firmware/` is a separate workspace with its own `Cargo.lock`. It uses the Xtensa `esp` toolchain, target
+  `xtensa-esp32s3-none-elf` and `build-std`.
+- Run `cargo` for firmware code in `firmware/`. The `esp` pin is in `firmware/rust-toolchain.toml`. From the root,
+  cargo picks stable 1.100.0 and fails. The `firmware::*` recipes `cd` there themselves.
+- `devbox run` always runs at the repo root, whatever the current directory. `cd firmware && devbox run -- cargo build`
+  builds the root workspace and never the firmware. Use `devbox run -- just firmware::...` or
+  `devbox run -- bash -c 'cd firmware && cargo ...'`. Inside `devbox shell` the current directory is kept.
+- `rustfmt.toml` uses nightly options. Format with `just fmt` (treefmt with `rustfmt +nightly-2026-12-01`). Do not
+  run `cargo fmt`.
+- devbox provides every tool. `RUSTUP_HOME` and `CARGO_HOME` point into `.devbox/`, so the toolchains live in `.devbox/`. The only file outside the repo is the `~/.espup/esp-clang` symlink that espup
+  creates (it points into the checkout that last ran `just init`). The no_std firmware does not need it. Run
+  recipes with `devbox run -- just ...` or inside `devbox shell`.
 
 ## Commands
 
-### firmware
+Run all commands from the repo root.
 
-```bash
-just firmware::check            # Check compilation
-just firmware::test [TEST_NAME] # Run all tests, or specific test/pattern
-```
+| Command                    | Action                                                                                 |
+| -------------------------- | -------------------------------------------------------------------------------------- |
+| `just init`                | Install the toolchains (`espup`, from devbox, installs the Xtensa one) and `wokwi-cli` |
+| `just fmt`                 | Format everything with `treefmt`                                                       |
+| `just check`               | Format check, clippy (chips also for `wasm32`), `cargo deny`, `just firmware::check`   |
+| `just test`                | Host tests of the root workspace                                                       |
+| `just ui::bless`           | Update the reference images of the ui snapshot tests                                   |
+| `just firmware::build`     | Build the firmware                                                                     |
+| `just firmware::check`     | Clippy and `cargo deny` for the firmware                                               |
+| `just firmware::flash`     | Build, flash and run the firmware                                                      |
+| `just firmware::monitor`   | Read the serial log                                                                    |
+| `just wokwi::chips`        | Build the custom chips to `wokwi/build`                                                |
+| `just wokwi::build`        | Build the custom chips and the firmware                                                |
+| `just wokwi::smoke`        | Boot the firmware in Wokwi. Token: `WOKWI_CLI_TOKEN`, else the bws `wokwi-cli-token`   |
+| `just wokwi::run SCENARIO` | Run `wokwi/scenarios/SCENARIO.yaml` in Wokwi, e.g. `position`. Token as for `smoke`    |
+| `just wokwi::expect TEXT`  | Boot in Wokwi and wait for TEXT in the log. Token as for `smoke`                       |
 
-### gnss-emulator
+`just wokwi::smoke`, `run` and `expect` fail when the log has the text `ERROR`. Panics log at error level, so they
+fail too. Only real faults may use `log::error!`. Every Wokwi run spends minutes of the plan.
 
-```bash
-just gnss-emulator::check            # Check compilation
-just gnss-emulator::test [TEST_NAME] # Run all tests, or specific test/pattern
-```
+CI is `.github/workflows/ci.yaml`. Run `just fmt`, `just check` and `just test` before you commit.
 
-## Code Conventions
+## Conventions
 
-### Service Architecture
+- One derive attribute on each line.
+- Unit tests go in the same file (`#[cfg(test)] mod tests`). Integration and snapshot tests go in `tests/`.
+- Hardware traits live in the crate that uses them. Fakes for tests live next to the tests.
+- No `unwrap` or `expect` in firmware code after start-up. Start-up code uses `expect` with a message.
+- Each crate has its own error enum.
+- Commit messages use a prefix (`feature:`, `fix:`, `chore:`, `docs:`) and a single summary line.
 
-Each service is a module file (e.g., `display.rs`) that:
+## Plans
 
-- Defines the trait (`pub trait I<Name>: Interface { ... }`)
-- Declares implementation submodules with conditional compilation
-- Re-exports implementations, aliasing `Real<Name>` as `<Name>` at the public API
-
-Implementation files:
-
-- `real_<name>.rs` - hardware/production implementation (`#[cfg(target_arch = "xtensa")]`)
-- `null_<name>.rs` - no-op implementation for non-xtensa targets
-- `mock_<name>.rs` - mockall mock for testing (`#[cfg(test)]`)
-
-### Naming
-
-- Trait: `I<Name>` (e.g., `IDisplay`, `IGnss`)
-- Production struct: `Real<Name>` (re-exported as `<Name>`)
-- No-op struct: `Null<Name>` (re-exported as `<Name>` on non-xtensa)
-- Mock struct: `Mock<Name>` (only in test builds)
-- External crate dependencies: use full path when it prevents confusion (e.g., local vs external types)
-
-### Derives
-
-Each derive on its own line (deviates from standard Rust which groups them):
-
-```rust
-#[derive(Debug)]
-#[derive(Clone)]
-#[derive(Eq, PartialEq)]
-pub enum Topic { ... }
-```
-
-### Platform-Specific Code
-
-Three-tier pattern for each service:
-
-```rust
-#[cfg(test)]
-mod mock_display;
-#[cfg(not(target_arch = "xtensa"))]
-mod null_display;
-#[cfg(target_arch = "xtensa")]
-mod real_display;
-
-#[cfg(test)]
-pub use self::mock_display::MockDisplay;
-#[cfg(not(target_arch = "xtensa"))]
-pub use self::null_display::NullDisplay as Display;
-#[cfg(target_arch = "xtensa")]
-pub use self::real_display::RealDisplay as Display;
-```
-
-### Testing
-
-- Tests in same file as implementation
-- Create `TestModule` using `shaku::module!` macro
-- Use `Mock<Name>` with `with_component_override` for dependency injection
+Plans are in `docs/plans/`, one for each milestone. Run the plan of the current milestone.
