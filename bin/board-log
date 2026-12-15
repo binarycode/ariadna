@@ -1,0 +1,168 @@
+#!/usr/bin/env bash
+# Reset the board over RTS, then print its serial log with the wall-clock time
+# on each line. Run `board-log --help` for the options.
+#
+# The reset comes after the port is open, so the log starts at the first boot
+# line (`espflash monitor` attaches late and misses them). The chip's
+# USB-Serial-JTAG keeps the port through this reset. The RESET button, the
+# power switch or a cable pull drop the board off USB: the log notes it and
+# goes on when the port comes back, so one run covers a whole board check.
+# Colour codes are kept on a terminal and dropped when the output is a pipe or
+# a file. Other control characters are shown escaped (`\x07`), so the board
+# cannot change the terminal. The port is `$ESPFLASH_PORT` (the variable
+# espflash reads), else /dev/ttyACM0, so the log reads the board that the
+# firmware recipes flash.
+#
+# The port belongs to the dialout group. In a login that predates joining the
+# group, run it as `sg dialout -c 'board-log 60'`.
+
+set -Eeuo pipefail
+
+if ! command -v python3 >/dev/null 2>&1; then
+  echo "board-log needs python3" >&2
+  exit 1
+fi
+
+exec python3 - "$@" <<'PY'
+import argparse
+import fcntl
+import os
+import re
+import select
+import struct
+import sys
+import termios
+import time
+import tty
+
+parser = argparse.ArgumentParser(
+    prog="board-log",
+    description="Reset the board, then print its serial log with the time on each line.",
+)
+parser.add_argument(
+    "seconds",
+    nargs="?",
+    type=float,
+    help="stop after this many seconds (default: run until Ctrl-C)",
+)
+parser.add_argument("--no-reset", action="store_true", help="attach without resetting the chip")
+parser.add_argument(
+    "--port",
+    default=os.environ.get("ESPFLASH_PORT") or "/dev/ttyACM0",
+    help="the serial port (default: $ESPFLASH_PORT, else /dev/ttyACM0)",
+)
+args = parser.parse_args()
+
+# The longest line kept whole. A device that sends no newline gets its bytes
+# printed in pieces of this size, so the buffer stays bounded.
+MAX_LINE = 4096
+COLOUR = re.compile(r"(\x1b\[[0-9;]*m)")
+CONTROL = re.compile(r"[\x00-\x08\x0a-\x1f\x7f-\x9f]")
+terminal = sys.stdout.isatty()
+
+
+class OutputClosed(Exception):
+    """The reader of the output went away, for example `head`."""
+
+
+def clean(text):
+    """Colour codes stay on a terminal and go elsewhere. Every other control
+    character is shown escaped, so the board cannot move the cursor or change
+    the terminal."""
+    parts = COLOUR.split(text)
+    for i, part in enumerate(parts):
+        if i % 2 == 1:
+            parts[i] = part if terminal else ""
+        else:
+            parts[i] = CONTROL.sub(lambda m: f"\\x{ord(m.group()):02x}", part)
+    return "".join(parts)
+
+
+def say(text):
+    try:
+        sys.stdout.write(f"{time.strftime('%H:%M:%S')} {clean(text)}\n")
+        sys.stdout.flush()
+    except BrokenPipeError as error:
+        raise OutputClosed from error
+
+
+def open_port():
+    fd = os.open(args.port, os.O_RDWR | os.O_NOCTTY)
+    try:
+        tty.setraw(fd)
+    except (OSError, termios.error) as error:
+        os.close(fd)
+        raise OSError(f"cannot set raw mode: {error}") from error
+    return fd
+
+
+def reset(fd):
+    """RTS with DTR released resets the chip into a normal boot."""
+    for op, flag in (
+        (termios.TIOCMBIC, termios.TIOCM_DTR),
+        (termios.TIOCMBIS, termios.TIOCM_RTS),
+    ):
+        fcntl.ioctl(fd, op, struct.pack("I", flag))
+    time.sleep(0.1)
+    fcntl.ioctl(fd, termios.TIOCMBIC, struct.pack("I", termios.TIOCM_RTS))
+
+
+def close(fd):
+    try:
+        os.close(fd)
+    except OSError:
+        pass
+
+
+def main():
+    try:
+        fd = open_port()
+    except OSError as error:
+        sys.exit(f"board-log: cannot open {args.port}: {error} (not in the dialout group? try sg dialout)")
+    if not args.no_reset:
+        try:
+            reset(fd)
+        except OSError as error:
+            say(f"-- port lost during the reset ({error}) --")
+            close(fd)
+            fd = None
+
+    end = None if args.seconds is None else time.monotonic() + args.seconds
+    buffer = b""
+    while end is None or time.monotonic() < end:
+        try:
+            if fd is None:
+                if not os.path.exists(args.port):
+                    time.sleep(0.05)
+                    continue
+                fd = open_port()
+                say("-- port back --")
+            if select.select([fd], [], [], 0.5)[0]:
+                data = os.read(fd, 4096)
+                if not data:
+                    raise OSError("end of file")
+                buffer += data
+                while b"\n" in buffer or len(buffer) >= MAX_LINE:
+                    cut = buffer.find(b"\n")
+                    if cut < 0 or cut >= MAX_LINE:
+                        line, buffer = buffer[:MAX_LINE], buffer[MAX_LINE:]
+                    else:
+                        line, buffer = buffer[:cut], buffer[cut + 1 :]
+                    say(line.decode(errors="replace").rstrip("\r"))
+        except OSError as error:
+            if fd is not None:
+                close(fd)
+                fd = None
+                buffer = b""
+                say(f"-- port lost ({error}) --")
+            time.sleep(0.05)
+
+
+try:
+    main()
+except KeyboardInterrupt:
+    pass
+except OutputClosed:
+    # Point stdout at /dev/null, so the exit does not complain about the pipe.
+    os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
+PY

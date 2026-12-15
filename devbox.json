@@ -25,7 +25,8 @@
     "libiconv": {
       "version": "latest",
       "platforms": ["aarch64-darwin"]
-    }
+    },
+    "github:NixOS/nixpkgs/nixos-25.11#python313": ""
   },
   "env": {
     "CARGO_HOME": "${DEVBOX_PROJECT_ROOT}/.devbox/.cargo",

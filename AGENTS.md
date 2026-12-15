@@ -9,6 +9,7 @@ Parts marked "later" do not exist yet. Do not create them unless the plan of the
 
 ```
 ariadna/
+├── bin/                              board-log (serial log with times), install-wokwi-cli (exists)
 ├── Cargo.toml, rust-toolchain.toml   root workspace, stable Rust 1.100.0
 ├── crates/
 │   ├── core/                         ariadna-core, no_std (exists)
@@ -64,27 +65,44 @@ Only `firmware` touches hardware.
 
 Run all commands from the repo root.
 
-| Command                    | Action                                                                                 |
-| -------------------------- | -------------------------------------------------------------------------------------- |
-| `just init`                | Install the toolchains (`espup`, from devbox, installs the Xtensa one) and `wokwi-cli` |
-| `just fmt`                 | Format everything with `treefmt`                                                       |
-| `just check`               | Format check, clippy (chips also for `wasm32`), `cargo deny`, `just firmware::check`   |
-| `just test`                | Host tests of the root workspace                                                       |
-| `just ui::bless`           | Update the reference images of the ui snapshot tests                                   |
-| `just firmware::build`     | Build the firmware                                                                     |
-| `just firmware::check`     | Clippy and `cargo deny` for the firmware                                               |
-| `just firmware::flash`     | Build, flash and run the firmware                                                      |
-| `just firmware::monitor`   | Read the serial log                                                                    |
-| `just wokwi::chips`        | Build the custom chips to `wokwi/build`                                                |
-| `just wokwi::build`        | Build the custom chips and the firmware                                                |
-| `just wokwi::smoke`        | Boot the firmware in Wokwi. Token: `WOKWI_CLI_TOKEN`, else the bws `wokwi-cli-token`   |
-| `just wokwi::run SCENARIO` | Run `wokwi/scenarios/SCENARIO.yaml` in Wokwi, e.g. `position`. Token as for `smoke`    |
-| `just wokwi::expect TEXT`  | Boot in Wokwi and wait for TEXT in the log. Token as for `smoke`                       |
+| Command                        | Action                                                                                 |
+| ------------------------------ | -------------------------------------------------------------------------------------- |
+| `just init`                    | Install the toolchains (`espup`, from devbox, installs the Xtensa one) and `wokwi-cli` |
+| `just fmt`                     | Format everything with `treefmt`                                                       |
+| `just check`                   | Format check, clippy (chips also for `wasm32`), `cargo deny`, `just firmware::check`   |
+| `just test`                    | Host tests of the root workspace                                                       |
+| `just ui::bless`               | Update the reference images of the ui snapshot tests                                   |
+| `just firmware::build`         | Build the firmware                                                                     |
+| `just firmware::check`         | Clippy and `cargo deny` for the firmware                                               |
+| `just firmware::flash`         | Build, flash and run the firmware                                                      |
+| `just firmware::monitor`       | Read the serial log                                                                    |
+| `just firmware::flash-only`    | Build and write the firmware to the board, without the monitor                         |
+| `just firmware::log [SECONDS]` | Reset the board and print its log with times (`bin/board-log`)                         |
+| `just wokwi::chips`            | Build the custom chips to `wokwi/build`                                                |
+| `just wokwi::build`            | Build the custom chips and the firmware                                                |
+| `just wokwi::smoke`            | Boot the firmware in Wokwi. Token: `WOKWI_CLI_TOKEN`, else the bws `wokwi-cli-token`   |
+| `just wokwi::run SCENARIO`     | Run `wokwi/scenarios/SCENARIO.yaml` in Wokwi, e.g. `position`. Token as for `smoke`    |
+| `just wokwi::expect TEXT`      | Boot in Wokwi and wait for TEXT in the log. Token as for `smoke`                       |
 
 `just wokwi::smoke`, `run` and `expect` fail when the log has the text `ERROR`. Panics log at error level, so they
 fail too. Only real faults may use `log::error!`. Every Wokwi run spends minutes of the plan.
 
 CI is `.github/workflows/ci.yaml`. Run `just fmt`, `just check` and `just test` before you commit.
+
+## Board
+
+The board is on `/dev/ttyACM0` (USB-Serial-JTAG), group `dialout`. In a login that predates joining the group, wrap
+board commands in `sg dialout -c '...'`. The firmware recipes and `board-log` use `ESPFLASH_PORT` (default
+`/dev/ttyACM0`), so flashing and logging always reach the same board. `board-log` runs on the devbox Python.
+
+- `just firmware::flash` runs `espflash flash --monitor`, which needs a terminal. Scripts and agents use
+  `just firmware::flash-only`, then `just firmware::log`.
+- `just firmware::monitor` attaches without a reset and misses the boot lines. `just firmware::log SECONDS` opens the
+  port first, then resets the chip over RTS, so it shows the whole boot. Each line gets the wall-clock time,
+  colour codes are dropped when the output goes to a file, and other control characters are shown escaped.
+- The RESET button, the power switch or a cable pull drop the board off USB. `board-log` prints `-- port lost --` and
+  `-- port back --` and goes on, so one run in the background covers a whole board check by hand. Lines from the
+  first second after a reconnect can be missing. `board-log --no-reset` attaches without a reset.
 
 ## Conventions
 
