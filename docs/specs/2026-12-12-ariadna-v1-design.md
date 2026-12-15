@@ -98,6 +98,15 @@ USB power is present when REG0B bits 7:5 are not 0 or REG11 bit 7 is set. Either
 reads REG0B, REG0E and REG11 every 30 s and checks REG04 and REG07 each time. If a brown-out or a reset of the charger
 put the old values back, the task sets it up again and logs it.
 
+Board check on 2026-12-15 (M3b), with the user. At start REG14 read 0x0c (bits 1:0 are 0), and the set-up line came
+before `boot ok`. On USB with the battery switch off, a reading came every 30 s for 150 s: 4204, 4224, 4224, 4204 and
+3924 mV, with the charge state going from fast charge to done, not charging and fast charge again. With no cell the
+charger finishes and starts again, and the VBAT register shows the charger's output, not a cell. The board kept
+running, and no `battery: charger reset` line came in the 2.5 min, so the watchdog stayed off. The status bar showed
+`CHG` and About the charge state. On the battery (switch on, cable out) the status bar showed 50 % in white and About
+3.82 V, which is 50 % in the table of 8.3. With the cable back in, the status bar showed `CHG` again. No multimeter
+reading.
+
 ### 2.2 GNSS module
 
 The module is a **GEPRC GEP-M10** (decided 2026-12-13). Source:
