@@ -3,6 +3,7 @@ use alloc::string::String;
 
 use ariadna_core::app::GnssState;
 use ariadna_core::app::Snapshot;
+use ariadna_core::battery::BatteryState;
 use ariadna_core::gnss::Fix as GnssFix;
 use ariadna_core::gnss::TimeOfDay;
 use embedded_graphics::pixelcolor::Rgb565;
@@ -78,6 +79,7 @@ impl From<TimeOfDay> for Clock {
 pub enum Battery {
     Unknown,
     Charging,
+    Fault,
     Level(u8),
 }
 
@@ -139,7 +141,12 @@ impl StatusBar {
             satellites,
             recording: false,
             clock,
-            battery: Battery::Unknown,
+            battery: match snapshot.battery {
+                BatteryState::Unknown => Battery::Unknown,
+                BatteryState::Fault => Battery::Fault,
+                BatteryState::Usb { .. } => Battery::Charging,
+                BatteryState::Battery { percent, .. } => Battery::Level(percent),
+            },
         }
     }
 
@@ -246,13 +253,14 @@ fn battery_text(battery: Battery) -> String {
     match battery {
         Battery::Level(percent) => format!("{}%", percent.min(100)),
         Battery::Charging => String::from("CHG"),
-        Battery::Unknown => String::from("--%"),
+        Battery::Unknown | Battery::Fault => String::from("--%"),
     }
 }
 
 fn battery_color(battery: Battery) -> Rgb565 {
     match battery {
         Battery::Level(percent) if percent <= 20 => colors::BATTERY_LOW,
+        Battery::Fault => colors::BATTERY_LOW,
         _ => colors::TEXT,
     }
 }
@@ -266,6 +274,7 @@ fn clock_text(clock: Option<Clock>) -> String {
 
 #[cfg(test)]
 mod tests {
+    use ariadna_core::battery::ChargeState;
     use ariadna_core::gnss::GnssUpdate;
     use ariadna_core::settings::Settings;
     use ariadna_core::settings::TimeOffset;
@@ -289,6 +298,7 @@ mod tests {
         assert_eq!(battery_text(Battery::Level(87)), "87%");
         assert_eq!(battery_text(Battery::Charging), "CHG");
         assert_eq!(battery_text(Battery::Unknown), "--%");
+        assert_eq!(battery_text(Battery::Fault), "--%");
     }
 
     #[test]
@@ -301,6 +311,8 @@ mod tests {
         assert_eq!(battery_color(Battery::Level(20)), colors::BATTERY_LOW);
         assert_eq!(battery_color(Battery::Level(21)), colors::TEXT);
         assert_eq!(battery_color(Battery::Charging), colors::TEXT);
+        assert_eq!(battery_color(Battery::Fault), colors::BATTERY_LOW);
+        assert_eq!(battery_color(Battery::Unknown), colors::TEXT);
     }
 
     #[test]
@@ -363,6 +375,32 @@ mod tests {
         assert_eq!((waiting.fix, waiting.satellites, waiting.clock), (Fix::None, 0, None));
         assert!(!waiting.recording);
         assert_eq!(waiting.battery, Battery::Unknown);
+    }
+
+    #[test]
+    fn status_bar_shows_the_battery_state() {
+        let battery = |battery| {
+            StatusBar::from_snapshot(&Snapshot {
+                battery,
+                ..Snapshot::START
+            })
+            .battery
+        };
+        assert_eq!(battery(BatteryState::Unknown), Battery::Unknown);
+        assert_eq!(battery(BatteryState::Fault), Battery::Fault);
+        assert_eq!(
+            battery(BatteryState::Usb {
+                charge: ChargeState::FastCharge
+            }),
+            Battery::Charging
+        );
+        assert_eq!(
+            battery(BatteryState::Battery {
+                percent: 63,
+                millivolts: 3904
+            }),
+            Battery::Level(63)
+        );
     }
 
     #[test]

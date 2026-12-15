@@ -29,7 +29,7 @@ pub fn draw_screen<D: DrawTarget<Color = Rgb565>>(
     StatusBar::from_snapshot(snapshot).draw(target)?;
     match snapshot.menu {
         Some(Menu::Values { key, highlight }) => draw_menu(target, snapshot, key, highlight),
-        Some(Menu::About) => draw_about(target, version),
+        Some(Menu::About) => draw_about(target, snapshot, version),
         None => match snapshot.screen {
             Screen::Settings => draw_settings(target, snapshot),
             Screen::Position => Ok(()),
