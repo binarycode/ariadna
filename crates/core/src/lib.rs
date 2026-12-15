@@ -1,6 +1,7 @@
 #![cfg_attr(not(test), no_std)]
 
 pub mod app;
+pub mod battery;
 pub mod buttons;
 pub mod crlf;
 pub mod esp_nvs;
