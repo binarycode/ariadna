@@ -10,6 +10,8 @@ mod gnss;
 mod logging;
 mod settings;
 
+use core::convert::Infallible;
+
 use ariadna_core::app::App;
 use ariadna_core::app::Effects;
 use ariadna_core::app::Event;
@@ -124,13 +126,19 @@ async fn main(spawner: Spawner) -> ! {
 
     let free = esp_alloc::HEAP.free();
     log::info!("heap free: {free} bytes");
-    if free >= MIN_FREE_HEAP {
+    let boot_ok = free >= MIN_FREE_HEAP;
+    if boot_ok {
         log::info!("boot ok");
     } else {
         log::error!("boot failed: PSRAM not available");
     }
 
     esp_rtos::start(TimerGroup::new(peripherals.TIMG0).timer0);
+    if !boot_ok {
+        // The framebuffer needs the PSRAM. The start-up stops here, before the
+        // settings load can erase flash, and the main task waits for ever.
+        match core::future::pending::<Infallible>().await {}
+    }
     spawner.spawn(heartbeat().expect("spawn heartbeat"));
 
     // Before the GNSS task starts: an erase stops the code that runs from
@@ -179,6 +187,7 @@ async fn main(spawner: Spawner) -> ! {
         backlight,
         frame,
         on: true,
+        wake_pending: None,
         renders: 0,
         shown: None,
     };
@@ -206,7 +215,8 @@ async fn main(spawner: Spawner) -> ! {
 }
 
 /// Carries out what `handle` asked for, in this order: the log of the press,
-/// the screen power, the render, the save.
+/// the screen power, the render, the save. While a display wake is pending,
+/// each call that does not turn the screen off tries the wake again.
 async fn apply(effects: Effects, app: &App, panel: &mut Panel, store: Option<&mut settings::Store>) {
     match effects.press {
         Some(ButtonEvent::Short(button)) => log::info!("button {} short", button.name()),
@@ -226,7 +236,13 @@ async fn apply(effects: Effects, app: &App, panel: &mut Panel, store: Option<&mu
             panel.backlight.set_level(level);
             false
         }
-        None => false,
+        None => match panel.wake_pending {
+            Some(level) => {
+                panel.screen_on(&app.snapshot(), level).await;
+                true
+            }
+            None => false,
+        },
     };
     if effects.render && panel.on && !rendered {
         panel.render(&app.snapshot()).await;
@@ -245,14 +261,19 @@ struct Panel {
     frame: Framebuffer<'static>,
     /// Whether the display is awake and lit.
     on: bool,
+    /// The backlight level of a screen-on request whose display wake failed.
+    /// The screen stays off until a wake succeeds.
+    wake_pending: Option<u8>,
     renders: u32,
     /// The view of the last frame sent, for the log.
     shown: Option<View>,
 }
 
 impl Panel {
-    /// The backlight off first, so that the sleep does not show.
+    /// The backlight off first, so that the sleep does not show. Drops a
+    /// pending wake.
     async fn screen_off(&mut self) {
+        self.wake_pending = None;
         self.backlight.off().await;
         if let Err(error) = self.display.sleep().await {
             log::error!("display sleep failed: {error}");
@@ -261,11 +282,18 @@ impl Panel {
         log::info!("screen off");
     }
 
-    /// The render before the light, so that the old frame does not show.
+    /// The render before the light, so that the old frame does not show. A
+    /// failed wake keeps the backlight off and the wake pending at `level`;
+    /// only the first failure of a request logs, not the retries.
     async fn screen_on(&mut self, snapshot: &Snapshot, level: u8) {
         if let Err(error) = self.display.wake().await {
-            log::error!("display wake failed: {error}");
+            if self.wake_pending.is_none() {
+                log::error!("display wake failed: {error}");
+            }
+            self.wake_pending = Some(level);
+            return;
         }
+        self.wake_pending = None;
         self.render(snapshot).await;
         self.backlight.set_level(level);
         self.on = true;
