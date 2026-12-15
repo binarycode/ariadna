@@ -16,7 +16,8 @@ const FALSE_EASTING: f64 = 500_000.0;
 const FALSE_NORTHING: f64 = 10_000_000.0;
 const BANDS: &[u8; 20] = b"CDEFGHJKLMNPQRSTUVWX";
 
-#[derive(Clone, Copy)]
+#[derive(Clone)]
+#[derive(Copy)]
 #[derive(Debug)]
 #[derive(PartialEq)]
 pub struct Utm {

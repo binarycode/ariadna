@@ -1,4 +1,5 @@
-#[derive(Clone, Copy)]
+#[derive(Clone)]
+#[derive(Copy)]
 #[derive(Debug)]
 #[derive(PartialEq)]
 pub struct Dms {

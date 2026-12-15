@@ -34,7 +34,8 @@ const COLMOD_RGB565: u8 = 0x55;
 #[derive(Debug)]
 #[derive(Clone)]
 #[derive(Copy)]
-#[derive(Eq, PartialEq)]
+#[derive(PartialEq)]
+#[derive(Eq)]
 struct Flags {
     asleep: bool,
     display_on: bool,
