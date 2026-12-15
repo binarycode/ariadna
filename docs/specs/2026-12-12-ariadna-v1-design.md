@@ -427,8 +427,6 @@ while the button is still held. The debounce is 20 ms. The M3a rules (M3 design 
 - The screen timeout counts from the later of the start and the last button edge. A held button keeps the screen on.
   GNSS updates do not.
 
-- In a menu, Up and Down move the selection. A short Mode press selects. A long Mode press closes the menu.
-- When the screen is off, any button turns it on.
 - One table in the board code maps the GPIO pins to the roles. The order was checked on the real board on 2026-12-15.
 - GPIO0 is a strapping pin. Pressed at power-on, it starts download mode. After the start it is a normal input.
 
