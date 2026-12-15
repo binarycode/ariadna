@@ -3,6 +3,7 @@
 
 extern crate alloc;
 
+mod battery;
 mod board;
 mod buttons;
 mod clock;
@@ -35,8 +36,8 @@ use board::St7796;
 use board::Sy6970;
 use board::st7796::SPI_FREQUENCY_MHZ;
 use embassy_executor::Spawner;
-use embassy_futures::select::Either4;
-use embassy_futures::select::select4;
+use embassy_futures::select::Either5;
+use embassy_futures::select::select5;
 use embassy_time::Duration;
 use embassy_time::Ticker;
 use embassy_time::Timer;
@@ -69,7 +70,7 @@ const DISPLAY_TEST_HOLD: Duration = Duration::from_secs(2);
 const TICK_PERIOD: Duration = Duration::from_secs(1);
 const FRAMES_PER_LOG: u32 = 10;
 
-/// The executor of the GNSS and buttons tasks: software interrupt 2 at
+/// The executor of the GNSS, buttons and battery tasks: software interrupt 2 at
 /// priority 2, above the main task. esp-hal keeps software interrupts 0 and 1
 /// for its inter-processor calls, and esp-rtos switches tasks on the CPU's own
 /// software interrupt.
@@ -100,15 +101,19 @@ async fn main(spawner: Spawner) -> ! {
     .expect("I2C0 configuration")
     .with_sda(peripherals.GPIO5)
     .with_scl(peripherals.GPIO6);
-    match Sy6970::new(i2c).set_up() {
-        Ok(set_up) => log::info!(
-            "battery: charger set up (REG14 {:#04x}, {} mA, watchdog {})",
-            set_up.chip,
-            set_up.charge_current_ma,
-            if set_up.watchdog_off { "off" } else { "on" }
-        ),
-        Err(error) => log::warn!("battery: no charger: {error}"),
-    }
+    // The blocking bus: the future is ready at its first poll. The battery
+    // task keeps the charger.
+    let mut charger = Sy6970::new(i2c);
+    let charger_set_up = match embassy_futures::block_on(charger.set_up()) {
+        Ok(set_up) => {
+            battery::log_set_up(set_up);
+            true
+        }
+        Err(error) => {
+            log::warn!("battery: no charger: {error}");
+            false
+        }
+    };
 
     // The reclaimed region on esp32s3 with esp-bootloader-esp-idf 0.7 is 65552
     // bytes, so 65536 fits; the plan's 73744 overflows.
@@ -180,6 +185,7 @@ async fn main(spawner: Spawner) -> ! {
         .start(Priority::Priority2);
     high.spawn(gnss::run(gnss_uart).expect("spawn gnss"));
     high.spawn(buttons::run(buttons).expect("spawn buttons"));
+    high.spawn(battery::run(charger, charger_set_up).expect("spawn battery"));
 
     let mut app = App::new(settings, clock::now());
     let mut panel = Panel {
@@ -197,17 +203,21 @@ async fn main(spawner: Spawner) -> ! {
         let deadline = app.deadline().unwrap_or(Instant::from_millis(u64::MAX));
         // The edges before the tick and the deadline: a tick decides the
         // presses up to now, so the edges that came by then go in first.
-        let event = match select4(
+        // Each branch takes its item only when it completes, so the branches
+        // that lose drop nothing.
+        let event = match select5(
             gnss::UPDATES.receive(),
             buttons::EDGES.receive(),
+            battery::LATEST.wait(),
             ticker.next(),
             clock::at(deadline),
         )
         .await
         {
-            Either4::First(update) => Event::Gnss(update),
-            Either4::Second(edge) => Event::Button(edge),
-            Either4::Third(()) | Either4::Fourth(()) => Event::Tick,
+            Either5::First(update) => Event::Gnss(update),
+            Either5::Second(edge) => Event::Button(edge),
+            Either5::Third(event) => event,
+            Either5::Fourth(()) | Either5::Fifth(()) => Event::Tick,
         };
         let effects = app.handle(event, clock::now());
         apply(effects, &app, &mut panel, store.as_mut()).await;
