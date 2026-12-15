@@ -39,18 +39,15 @@ type Region = BlockingAsync<FlashRegion<'static, 'static>>;
 type Map = MapStorage<u8, Region, Cache<Uncached, Uncached, Uncached, u8>>;
 type StorageError = sequential_storage::Error<PartitionError>;
 
-/// `sequential-storage` 8 marks a used page with one flash word at its start
-/// and one at its end.
-const PAGE_MARKERS_LEN: usize = 2 * <Region as NorFlash>::WRITE_SIZE;
 /// `sequential-storage` reads every item it passes into this buffer while it
 /// searches, and gives `BufferTooSmall` for all keys when an item does not
-/// fit. It reads an item only when its header says that it fits in one page
-/// (a flash sector) between the page markers, and `store_item` refuses a
-/// larger one, so no item, even one that a later firmware wrote, has more
-/// data than a sector less the markers and the item header: 4096 - 8 - 8 =
-/// 4080 bytes, already a whole number of flash words. `FlashRegion` copies
+/// fit. Its page is one flash sector (the erase size, 4096 bytes). It reads an
+/// item only when the item's header says that it fits in its page, and
+/// `store_item` refuses an item larger than a page, so no item, even one that
+/// a later firmware wrote, has more data than a sector. A buffer of a whole
+/// sector holds any item whatever the page layout. `FlashRegion` copies
 /// through its own aligned buffer, so this one needs no alignment.
-const DATA_BUFFER_LEN: usize = <Region as NorFlash>::ERASE_SIZE - PAGE_MARKERS_LEN - Map::item_overhead_size() as usize;
+const DATA_BUFFER_LEN: usize = <Region as NorFlash>::ERASE_SIZE;
 
 static FLASH_STORAGE: StaticCell<Flash<'static, Blocking>> = StaticCell::new();
 /// The data buffer of the `Store`, outside the stack.
