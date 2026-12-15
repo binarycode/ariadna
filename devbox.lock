@@ -370,6 +370,10 @@
       "last_modified": "2023-07-03T13:55:41Z",
       "resolved": "github:NixOS/nixpkgs/ea4c80b39be4c09702b0cb3b42eab59e2ba4f24b?lastModified=1688392541&narHash=sha256-lHrKvEkCPTUO%2B7tPfjIcb7Trk6k31rz18vkyqmkeJfY%3D#libxml2.out"
     },
+    "github:NixOS/nixpkgs/nixos-25.11#python313": {
+      "last_modified": "2026-06-30T19:19:49Z",
+      "resolved": "github:NixOS/nixpkgs/b6018f87da91d19d0ab4cf979885689b469cdd41?lastModified=1782847189&narHash=sha256-twXPFqFsrrY5r28Zh7Homgcp2gUMBgQ6WDS98Q%2F3xFI%3D#python313"
+    },
     "github:NixOS/nixpkgs/nixos-25.11#stdenv.cc.cc.lib": {
       "last_modified": "2026-06-30T19:19:49Z",
       "resolved": "github:NixOS/nixpkgs/b6018f87da91d19d0ab4cf979885689b469cdd41?lastModified=1782847189&narHash=sha256-twXPFqFsrrY5r28Zh7Homgcp2gUMBgQ6WDS98Q%2F3xFI%3D#stdenv.cc.cc.lib"

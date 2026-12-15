@@ -92,13 +92,14 @@ CI is `.github/workflows/ci.yaml`. Run `just fmt`, `just check` and `just test` 
 ## Board
 
 The board is on `/dev/ttyACM0` (USB-Serial-JTAG), group `dialout`. In a login that predates joining the group, wrap
-board commands in `sg dialout -c '...'`.
+board commands in `sg dialout -c '...'`. The firmware recipes and `board-log` use `ESPFLASH_PORT` (default
+`/dev/ttyACM0`), so flashing and logging always reach the same board. `board-log` runs on the devbox Python.
 
 - `just firmware::flash` runs `espflash flash --monitor`, which needs a terminal. Scripts and agents use
   `just firmware::flash-only`, then `just firmware::log`.
 - `just firmware::monitor` attaches without a reset and misses the boot lines. `just firmware::log SECONDS` opens the
-  port first, then resets the chip over RTS, so it shows the whole boot. Each line gets the wall-clock time, and
-  colour codes are dropped when the output goes to a file.
+  port first, then resets the chip over RTS, so it shows the whole boot. Each line gets the wall-clock time,
+  colour codes are dropped when the output goes to a file, and other control characters are shown escaped.
 - The RESET button, the power switch or a cable pull drop the board off USB. `board-log` prints `-- port lost --` and
   `-- port back --` and goes on, so one run in the background covers a whole board check by hand. Lines from the
   first second after a reconnect can be missing. `board-log --no-reset` attaches without a reset.

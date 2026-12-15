@@ -1,5 +1,8 @@
 # Each recipe line is its own shell, so the esp linker is put on PATH on the same line as the command.
 # The devbox init_hook only sources the file at shell start, before `just init` has created it.
+# The board's serial port for espflash and board-log: set ESPFLASH_PORT to use another one.
+
+export ESPFLASH_PORT := env("ESPFLASH_PORT", "/dev/ttyACM0")
 
 # Build the release firmware
 build:
