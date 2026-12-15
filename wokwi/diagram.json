@@ -30,6 +30,13 @@
       "attrs": {}
     },
     {
+      "type": "chip-sy6970",
+      "id": "charger",
+      "top": 0,
+      "left": 900,
+      "attrs": {}
+    },
+    {
       "type": "wokwi-pushbutton",
       "id": "btn_up",
       "top": 300,
@@ -65,6 +72,10 @@
     ["esp:TX", "gps:RX", "magenta", []],
     ["esp:3V3.2", "gps:VCC", "red", []],
     ["esp:GND.2", "gps:GND", "black", []],
+    ["esp:5", "charger:SDA", "green", []],
+    ["esp:6", "charger:SCL", "orange", []],
+    ["esp:3V3.1", "charger:VCC", "red", []],
+    ["esp:GND.1", "charger:GND", "black", []],
     ["esp:12", "btn_up:1.l", "blue", []],
     ["esp:GND.3", "btn_up:2.l", "black", []],
     ["esp:16", "btn_down:1.l", "blue", []],

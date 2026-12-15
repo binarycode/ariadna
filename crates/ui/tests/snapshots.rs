@@ -6,6 +6,10 @@ use ariadna_core::app::GnssState;
 use ariadna_core::app::Menu;
 use ariadna_core::app::Screen;
 use ariadna_core::app::Snapshot;
+use ariadna_core::battery::BatteryReading;
+use ariadna_core::battery::BatteryState;
+use ariadna_core::battery::ChargeState;
+use ariadna_core::battery::Gauge;
 use ariadna_core::gnss::Date;
 use ariadna_core::gnss::Fix as GnssFix;
 use ariadna_core::gnss::GnssUpdate;
@@ -177,6 +181,28 @@ fn status_bar_widest() {
 }
 
 #[test]
+fn status_bar_at_20() {
+    check_status_bar("status_bar_at_20", StatusBar {
+        fix: Fix::ThreeD,
+        satellites: 9,
+        recording: false,
+        clock: Some(Clock::new(12, 34).unwrap()),
+        battery: Battery::Level(20),
+    });
+}
+
+#[test]
+fn status_bar_fault() {
+    check_status_bar("status_bar_fault", StatusBar {
+        fix: Fix::ThreeD,
+        satellites: 9,
+        recording: false,
+        clock: Some(Clock::new(12, 34).unwrap()),
+        battery: Battery::Fault,
+    });
+}
+
+#[test]
 fn display_test() {
     let mut bytes = vec![0xAA; buffer_len(SCREEN_WIDTH, SCREEN_HEIGHT)];
     let mut frame = Framebuffer::new(&mut bytes, SCREEN_WIDTH, SCREEN_HEIGHT).expect("frame size");
@@ -204,11 +230,23 @@ fn ride_update() -> GnssUpdate {
     merger.end_of_burst().expect("an update at the end of the burst")
 }
 
+/// What the Wokwi `sy6970` chip gives at its default 3900 mV.
+fn ride_battery() -> BatteryState {
+    Gauge::new()
+        .reading(BatteryReading {
+            vbat_mv: Some(3904),
+            usb: false,
+            charge: ChargeState::NotCharging,
+        })
+        .expect("a state for the first reading")
+}
+
 #[test]
 fn position_ride() {
     check_position("position_ride", Snapshot {
         gnss: GnssState::Receiving,
         last: Some(ride_update()),
+        battery: ride_battery(),
         ..Snapshot::START
     });
 }
@@ -315,6 +353,7 @@ fn ride(screen: Screen) -> Snapshot {
     Snapshot {
         gnss: GnssState::Receiving,
         last: Some(ride_update()),
+        battery: ride_battery(),
         screen,
         ..Snapshot::START
     }
@@ -322,7 +361,12 @@ fn ride(screen: Screen) -> Snapshot {
 
 #[test]
 fn settings_ride() {
-    check_screen("settings_ride", ride(Screen::Settings));
+    check_screen("settings_ride", Snapshot {
+        battery: BatteryState::Usb {
+            charge: ChargeState::FastCharge,
+        },
+        ..ride(Screen::Settings)
+    });
 }
 
 #[test]
@@ -347,6 +391,9 @@ fn menu_time_offset_ride() {
             key: SettingKey::TimeOffset,
             highlight: 49,
         }),
+        battery: BatteryState::Usb {
+            charge: ChargeState::FastCharge,
+        },
         ..ride(Screen::Settings)
     });
 }
@@ -396,6 +443,26 @@ fn menu_coordinates() {
 fn about() {
     check_screen("about", Snapshot {
         menu: Some(Menu::About),
+        battery: BatteryState::Unknown,
+        ..ride(Screen::Settings)
+    });
+}
+
+#[test]
+fn about_battery() {
+    check_screen("about_battery", Snapshot {
+        menu: Some(Menu::About),
+        ..ride(Screen::Settings)
+    });
+}
+
+#[test]
+fn about_usb_charging() {
+    check_screen("about_usb_charging", Snapshot {
+        menu: Some(Menu::About),
+        battery: BatteryState::Usb {
+            charge: ChargeState::FastCharge,
+        },
         ..ride(Screen::Settings)
     });
 }

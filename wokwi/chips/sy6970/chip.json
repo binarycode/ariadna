@@ -1,0 +1,23 @@
+{
+  "name": "SY6970",
+  "author": "Igor Sidorov",
+  "pins": ["VCC", "GND", "SDA", "SCL"],
+  "controls": [
+    {
+      "id": "vbat",
+      "label": "Battery voltage (mV)",
+      "type": "range",
+      "min": 3000,
+      "max": 4400,
+      "step": 20
+    },
+    {
+      "id": "usb",
+      "label": "USB power: 0 off, 1 on",
+      "type": "range",
+      "min": 0,
+      "max": 1,
+      "step": 1
+    }
+  ]
+}

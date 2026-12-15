@@ -7,6 +7,9 @@ mod screen;
 pub use screen::Menu;
 pub use screen::Screen;
 
+use crate::battery::BatteryReading;
+use crate::battery::BatteryState;
+use crate::battery::Gauge;
 use crate::buttons::Button;
 use crate::buttons::ButtonEdge;
 use crate::buttons::ButtonEvent;
@@ -25,6 +28,17 @@ const _: () = assert!(SETTINGS_ROWS == SettingKey::ALL.len() + 1);
 /// update comes first.
 pub const SAVE_FALLBACK_MS: u64 = 2_000;
 
+/// A fault that the main loop reports.
+#[derive(Debug)]
+#[derive(Clone)]
+#[derive(Copy)]
+#[derive(PartialEq)]
+#[derive(Eq)]
+pub enum Fault {
+    /// The charger chip does not answer.
+    Battery,
+}
+
 #[derive(Debug)]
 #[derive(Clone)]
 #[derive(Copy)]
@@ -34,6 +48,8 @@ pub enum Event {
     /// The 1 s tick, or the deadline.
     Tick,
     Button(ButtonEdge),
+    Battery(BatteryReading),
+    Fault(Fault),
 }
 
 /// The display and backlight state the main loop sets.
@@ -108,6 +124,7 @@ pub struct Snapshot {
     pub settings_row: usize,
     pub settings: Settings,
     pub screen_on: bool,
+    pub battery: BatteryState,
 }
 
 impl Snapshot {
@@ -120,6 +137,7 @@ impl Snapshot {
         settings_row: 0,
         settings: Settings::DEFAULT,
         screen_on: true,
+        battery: BatteryState::Unknown,
     };
 }
 
@@ -139,6 +157,7 @@ pub struct App {
     /// When the pending save is due if no GNSS update comes first: the first
     /// change since the last save, plus [`SAVE_FALLBACK_MS`].
     save_at: Option<Instant>,
+    gauge: Gauge,
 }
 
 impl App {
@@ -153,6 +172,7 @@ impl App {
             touched_at: now,
             waking: None,
             save_at: None,
+            gauge: Gauge::new(),
         }
     }
 
@@ -191,6 +211,14 @@ impl App {
                     None => Effects::NONE,
                 }
             }
+            Event::Battery(reading) => {
+                let state = self.gauge.reading(reading);
+                self.show_battery(state)
+            }
+            Event::Fault(Fault::Battery) => {
+                self.gauge.reset();
+                self.show_battery(Some(BatteryState::Fault))
+            }
         };
         Effects {
             render: effects.render && self.view.screen_on,
@@ -214,6 +242,17 @@ impl App {
 
     pub fn snapshot(&self) -> Snapshot {
         self.view
+    }
+
+    /// Shows a new battery state. Renders only when it changed.
+    fn show_battery(&mut self, state: Option<BatteryState>) -> Effects {
+        match state {
+            Some(state) if state != self.view.battery => {
+                self.view.battery = state;
+                RENDER
+            }
+            _ => Effects::NONE,
+        }
     }
 
     /// The GNSS silence rule. `true` when GNSS has just gone silent.

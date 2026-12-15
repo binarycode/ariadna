@@ -25,6 +25,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "ariadna-chip-sy6970"
+version = "0.1.0"
+dependencies = [
+ "ariadna-core",
+ "ariadna-wokwi-api",
+]
+
+[[package]]
 name = "ariadna-core"
 version = "0.1.0"
 dependencies = [

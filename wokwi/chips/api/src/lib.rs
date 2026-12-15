@@ -13,6 +13,7 @@ use std::ptr;
 pub use wokwi_chip_ll::AttrId;
 pub use wokwi_chip_ll::BufferId;
 pub use wokwi_chip_ll::HIGH;
+pub use wokwi_chip_ll::I2CDevId;
 pub use wokwi_chip_ll::INPUT;
 pub use wokwi_chip_ll::INPUT_PULLUP;
 pub use wokwi_chip_ll::LOW;
@@ -186,4 +187,36 @@ pub fn attr_init(name: &str, default: f64) -> AttrId {
 pub fn attr_read(attr: AttrId) -> u32 {
     // SAFETY: plain value call.
     unsafe { wokwi_chip_ll::attrRead(attr) }
+}
+
+/// The callbacks of an I2C device.
+#[derive(Debug)]
+#[derive(Clone)]
+#[derive(Copy)]
+pub struct I2cCallbacks {
+    /// A transaction starts. `read` is true for a read. Return true to
+    /// acknowledge.
+    pub connect: extern "C" fn(user_data: *mut c_void, address: u32, read: bool) -> bool,
+    /// The master reads a byte.
+    pub read: extern "C" fn(user_data: *mut c_void) -> u8,
+    /// The master writes a byte. Return true to acknowledge.
+    pub write: extern "C" fn(user_data: *mut c_void, data: u8) -> bool,
+    /// The transaction ends.
+    pub disconnect: extern "C" fn(user_data: *mut c_void),
+}
+
+/// Answers on the 7-bit `address`. Only valid inside `chip_init`.
+pub fn i2c_init(address: u8, scl: PinId, sda: PinId, callbacks: I2cCallbacks) -> I2CDevId {
+    let config = wokwi_chip_ll::I2CConfig {
+        user_data: ptr::null(),
+        address: u32::from(address),
+        scl,
+        sda,
+        connect: callbacks.connect,
+        read: callbacks.read,
+        write: callbacks.write,
+        disconnect: callbacks.disconnect,
+    };
+    // SAFETY: the simulator copies the config during the call.
+    unsafe { wokwi_chip_ll::i2cInit(&config) }
 }

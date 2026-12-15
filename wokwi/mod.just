@@ -1,11 +1,13 @@
 # Build the custom chips to wokwi/build
 chips:
-    cargo build --release --target wasm32-unknown-unknown -p ariadna-chip-st7796 -p ariadna-chip-gnss
+    cargo build --release --target wasm32-unknown-unknown -p ariadna-chip-st7796 -p ariadna-chip-gnss -p ariadna-chip-sy6970
     mkdir -p {{ quote(source_directory() / "build") }}
     cp {{ quote(justfile_directory() / "target/wasm32-unknown-unknown/release/ariadna_chip_st7796.wasm") }} {{ quote(source_directory() / "build/st7796.chip.wasm") }}
     cp {{ quote(source_directory() / "chips/st7796/chip.json") }} {{ quote(source_directory() / "build/st7796.chip.json") }}
     cp {{ quote(justfile_directory() / "target/wasm32-unknown-unknown/release/ariadna_chip_gnss.wasm") }} {{ quote(source_directory() / "build/gnss.chip.wasm") }}
     cp {{ quote(source_directory() / "chips/gnss/chip.json") }} {{ quote(source_directory() / "build/gnss.chip.json") }}
+    cp {{ quote(justfile_directory() / "target/wasm32-unknown-unknown/release/ariadna_chip_sy6970.wasm") }} {{ quote(source_directory() / "build/sy6970.chip.wasm") }}
+    cp {{ quote(source_directory() / "chips/sy6970/chip.json") }} {{ quote(source_directory() / "build/sy6970.chip.json") }}
 
 # Build the custom chips and the firmware
 build: chips

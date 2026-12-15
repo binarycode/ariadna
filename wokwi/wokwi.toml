@@ -10,3 +10,7 @@ binary = "build/st7796.chip.wasm"
 [[chip]]
 name = "gnss"
 binary = "build/gnss.chip.wasm"
+
+[[chip]]
+name = "sy6970"
+binary = "build/sy6970.chip.wasm"
